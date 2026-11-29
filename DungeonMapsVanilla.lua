@@ -403,7 +403,7 @@ function DMV_UpdatePlayerArrow()
 		DMV_HidePlayerArrow(); return
 	end
 
-	local posY, posX = UnitPosition("player")
+	local posX, posY = UnitPosition("player")
 	if not posY or not posX then DMV_HidePlayerArrow(); return end
 
 	local floorRects = DMV_FloorMapRects and DMV_FloorMapRects[instanceMapID]
@@ -606,7 +606,7 @@ local function DMV_MovePartyBlips()
 	for i = 1, n do
 		local blip = DMV_PartyBlips[i]
 		if blip and blip.live then
-			local posY, posX = UnitPosition(blip.unit)
+			local posX, posY = UnitPosition(blip.unit)
 			if posY and posX then
 				-- Same arithmetic as the full refresh.
 				local mapX = (left - posY) / width  * 100
@@ -693,7 +693,7 @@ function DMV_UpdatePartyBlips()
 		local blip = DMV_GetOrCreateBlip(i)
 		if not blip then DMV_BlipMoveCount = i - 1; break end
 		local name = UnitName(unit)
-		local posY, posX = UnitPosition(unit)
+		local posX, posY = UnitPosition(unit)
 		local remoteOnly = false
 		if not posY or not posX then
 			posY, posX = nil, nil
@@ -2518,7 +2518,7 @@ function DMV_DetectFloorFromPosition()
 	local transitions = DMV_FloorTransitions and DMV_FloorTransitions[instanceMapID]
 	if not transitions then return end
 
-	local posY, posX, posZ = UnitPosition("player")
+	local posX, posY, posZ = UnitPosition("player")
 	if not posY or not posX then return end
 
 	local prevX = DMV_PrevPos.x
@@ -3612,7 +3612,7 @@ SlashCmdList["DMV"] = function(msg)
 			print(L["Calib Off"])
 		end
 	elseif msg == "arrow" then
-		local posY, posX, posZ = UnitPosition("player")
+		local posX, posY, posZ = UnitPosition("player")
 		local _, _, _, _, _, _, _, instanceMapID = GetInstanceInfo()
 		local floorRects = DMV_FloorMapRects and DMV_FloorMapRects[instanceMapID]
 		local rect = floorRects and floorRects[DMV_CurrentFloor]

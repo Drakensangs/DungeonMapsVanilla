@@ -198,7 +198,7 @@ function FS.SomeoneFar(py, px, map)
 	ForEachGroupUnit(function(u)
 		if far then return end
 		if not PeerEntry(UnitName(u), map, t) or not UnitIsConnected(u) then return end
-		local uy, ux = UnitPosition(u)
+		local ux, uy = UnitPosition(u)
 		if not uy then far = true; return end
 		local dy, dx = uy - py, ux - px
 		if dy * dy + dx * dx > n2 then far = true end
@@ -207,7 +207,7 @@ function FS.SomeoneFar(py, px, map)
 end
 
 function DMV_FS_SendPosition(t, map)
-	local py, px, pz = UnitPosition("player")
+	local px, py, pz = UnitPosition("player")
 	if not py then return end
 	-- Skip entirely while every DMV user in the group is well inside client
 	-- range: they already see our real position. POS_NEAR stays far below
