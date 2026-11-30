@@ -456,10 +456,15 @@ end
 
 -- Party member blips
 DMV_PartyBlips = {}
-DMV_BLIP_SIZE = 8
+DMV_BLIP_SIZE = 30
 
 local BLIP_TEX_PARTY = "Interface\\AddOns\\DungeonMapsVanilla\\Assets\\partymember"
-local BLIP_TEX_RAID  = "Interface\\AddOns\\DungeonMapsVanilla\\Assets\\raidmember"
+-- One texture per raid subgroup (1-8): the blip of a raid member shows the
+-- number of the subgroup that member is in.
+local BLIP_TEX_RAID = {}
+for i = 1, 8 do
+	BLIP_TEX_RAID[i] = "Interface\\AddOns\\DungeonMapsVanilla\\Assets\\raid"..i
+end
 -- Member blips are fully refreshed (roster, names, floors, textures,
 -- visibility) at 20 Hz. In between, the blips already shown only follow
 -- their members' positions (DMV_MovePartyBlips), every frame like the arrow.
@@ -477,7 +482,7 @@ local DMV_BlipCanvasW, DMV_BlipCanvasH, DMV_BlipEps = 0, 0, BLIP_MOVE_EPS
 local DMV_RAID_UNITS, DMV_PARTY_UNITS = {}, {}
 for i = 1, 40 do DMV_RAID_UNITS[i] = "raid" .. i end
 for i = 1, 4 do DMV_PARTY_UNITS[i] = "party" .. i end
-local DMV_BlipUnits, DMV_BlipSameParty, DMV_RaidSubgroups = {}, {}, {}
+local DMV_BlipUnits, DMV_BlipTex, DMV_RaidSubgroups = {}, {}, {}
 -- Class per unit token. A token only changes owner on a roster change, so
 -- this is cleared on every roster refresh; unknown classes are retried.
 local DMV_UnitClassCache = {}
@@ -665,11 +670,12 @@ function DMV_UpdatePartyBlips()
 		local playerIndex, playerSubgroup = DMV_RosterPlayerIndex, DMV_RosterPlayerSubgroup
 		for i = 1, numRaid do
 			if i ~= playerIndex then
-				local isPartyMember = (DMV_RaidSubgroups[i] == playerSubgroup)
+				local subgroup = DMV_RaidSubgroups[i]
+				local isPartyMember = (subgroup == playerSubgroup)
 				if (isPartyMember and showParty) or (not isPartyMember and showRaid) then
 					numUnits = numUnits + 1
 					DMV_BlipUnits[numUnits] = DMV_RAID_UNITS[i]
-					DMV_BlipSameParty[numUnits] = isPartyMember
+					DMV_BlipTex[numUnits] = BLIP_TEX_RAID[subgroup] or BLIP_TEX_PARTY
 				end
 			end
 		end
@@ -677,7 +683,7 @@ function DMV_UpdatePartyBlips()
 		for i = 1, GetNumPartyMembers() do
 			numUnits = numUnits + 1
 			DMV_BlipUnits[numUnits] = DMV_PARTY_UNITS[i]
-			DMV_BlipSameParty[numUnits] = true
+			DMV_BlipTex[numUnits] = BLIP_TEX_PARTY
 		end
 	end
 
@@ -716,12 +722,12 @@ function DMV_UpdatePartyBlips()
 			blip:Hide()
 		else
 			-- A blip slot can be reassigned to another member when the
-			-- roster changes, so unit, type and class are all compared;
+			-- roster changes, so unit, texture and class are all compared;
 			-- texture and color are only touched when one of them differs.
-			local isParty = DMV_BlipSameParty[i] and true or false
-			if blip.isParty ~= isParty then
-				blip.tex:SetTexture(isParty and BLIP_TEX_PARTY or BLIP_TEX_RAID)
-				blip.isParty = isParty
+			local texPath = DMV_BlipTex[i]
+			if blip.texPath ~= texPath then
+				blip.tex:SetTexture(texPath)
+				blip.texPath = texPath
 			end
 			local class = DMV_UnitClassCache[unit]
 			if not class then
