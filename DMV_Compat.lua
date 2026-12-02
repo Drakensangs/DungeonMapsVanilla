@@ -26,8 +26,6 @@ local function DMV_NeedsWindowFallback()
 	return not (ShaguTweaks and ShaguTweaks.WorldMapWindowActive == true)
 end
 
-local DMV_WindowFallbackInstalled = false
-
 local function DMV_ApplyWindowFallback()
 	if not DMV_NeedsWindowFallback() then return end
 	if not WorldMapFrame or not WorldMapButton then return end
@@ -38,13 +36,11 @@ local function DMV_ApplyWindowFallback()
 
 	-- Replace ToggleWorldMap with a simple Show/Hide so the map no longer
 	-- triggers the full-screen panel blackout.
-	if not DMV_WindowFallbackInstalled then
-		function ToggleWorldMap()
-			if WorldMapFrame:IsShown() then
-				WorldMapFrame:Hide()
-			else
-				WorldMapFrame:Show()
-			end
+	function ToggleWorldMap()
+		if WorldMapFrame:IsShown() then
+			WorldMapFrame:Hide()
+		else
+			WorldMapFrame:Show()
 		end
 	end
 
@@ -52,33 +48,29 @@ local function DMV_ApplyWindowFallback()
 	-- addons resetting the frame (mirrors ShaguTweaks's OnShow hook).
 	-- Centering is deferred one frame so it runs after the stock OnShow has
 	-- finished repositioning.
-	if not DMV_WindowFallbackInstalled then
-		local centerDelay = CreateFrame("Frame")
+	local centerDelay = CreateFrame("Frame")
+	centerDelay:Hide()
+	centerDelay:SetScript("OnUpdate", function()
 		centerDelay:Hide()
-		centerDelay:SetScript("OnUpdate", function()
-			centerDelay:Hide()
-			WorldMapFrame:ClearAllPoints()
-			WorldMapFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-		end)
+		WorldMapFrame:ClearAllPoints()
+		WorldMapFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+	end)
 
-		DMV_HookScriptPost(WorldMapFrame, "OnShow", function()
-			WorldMapFrame:EnableKeyboard(false)
-			WorldMapFrame:SetScale(DMV_WINDOW_SCALE)
-			centerDelay:Show()
-		end)
+	DMV_HookScriptPost(WorldMapFrame, "OnShow", function()
+		WorldMapFrame:EnableKeyboard(false)
+		WorldMapFrame:SetScale(DMV_WINDOW_SCALE)
+		centerDelay:Show()
+	end)
 
-		WorldMapFrame:SetMovable(true)
-		WorldMapFrame:EnableMouse(true)
+	WorldMapFrame:SetMovable(true)
+	WorldMapFrame:EnableMouse(true)
 
-		WorldMapFrame:HookScript("OnMouseDown", function()
-			WorldMapFrame:StartMoving()
-		end)
-		WorldMapFrame:HookScript("OnMouseUp", function()
-			WorldMapFrame:StopMovingOrSizing()
-		end)
-	end
-
-	DMV_WindowFallbackInstalled = true
+	WorldMapFrame:HookScript("OnMouseDown", function()
+		WorldMapFrame:StartMoving()
+	end)
+	WorldMapFrame:HookScript("OnMouseUp", function()
+		WorldMapFrame:StopMovingOrSizing()
+	end)
 
 	-- Register with UISpecialFrames so Escape closes the map.
 	local alreadyRegistered = false
@@ -170,11 +162,8 @@ local function DMV_ApplyMagnifyCompat()
 	end
 
 	-- 2. Scroll wheel
-	-- DMV_ClickFrame may not exist at PLAYER_ENTERING_WORLD if the player logs
-	-- in outside a dungeon, it is created lazily inside DMV_CreateFrames which
-	-- only runs when a dungeon map is first shown. We therefore install the
-	-- wheel handler by hooking DMV_ShowFrames, which is always called before
-	-- DMV_ClickFrame is made visible.
+	-- DMV_ClickFrame is created lazily, so the wheel handler is installed
+	-- after DMV_ShowFrames has made sure the frame exists.
 	--
 	-- Magnify's cursor-centred zoom math is inlined here so we never need to
 	-- call WorldMapFrameScrollFrame_OnMouseWheel() with a wrong 'this'.
@@ -236,8 +225,7 @@ local function DMV_ApplyMagnifyCompat()
 	local DMV_FlashTicker = CreateFrame("Frame")
 	DMV_FlashTicker:Hide()
 	DMV_FlashTicker:SetScript("OnUpdate", function(self, elapsed)
-		-- New ClassicAPI runner passes (self, elapsed) positionally.
-		-- Fall back to legacy globals for older runner compatibility.
+		-- Accept positional elapsed or the legacy arg1 global.
 		self = self or DMV_FlashTicker
 		elapsed = tonumber(elapsed) or tonumber(arg1) or 0
 		self.Elapsed = self.Elapsed + elapsed
@@ -298,7 +286,7 @@ local function DMV_ApplyMagnifyCompat()
 		for _, w in ipairs(targets) do
 			if w and w:GetFrameStrata() ~= "FULLSCREEN_DIALOG" then w:SetFrameStrata("FULLSCREEN_DIALOG") end
 		end
-		if DMV_ApplyOverlayLevels then DMV_ApplyOverlayLevels() end
+		DMV_ApplyOverlayLevels()
 	end
 	RaiseControls()
 	
@@ -347,17 +335,14 @@ local function DMV_ApplyMagnifyCompat()
 	-- Blips are children of DMV_Container which lives inside WorldMapDetailFrame,
 	-- so they inherit its scale. They are resized (all of them, shown or not)
 	-- only when the zoom changes or new blips have been created.
+	-- The main file sizes each blip (party/raid size settings) divided by
+	-- DMV_BlipZoomDiv, so only the zoom has to be passed in here.
 	local origUpdateBlips = DMV_UpdatePartyBlips
-	local blipScale, blipCount = nil, 0
-	DMV_UpdatePartyBlips = function(...)
-		origUpdateBlips(...)
+	DMV_UpdatePartyBlips = function()
 		local mapScale = (WorldMapDetailFrame and WorldMapDetailFrame:GetScale()) or 1
-		local n = table.getn(DMV_PartyBlips)
-		if mapScale ~= blipScale or n ~= blipCount then
-			local scaledSize = DMV_BLIP_SIZE / mapScale
-			for i = 1, n do DMV_PartyBlips[i]:SetSize(scaledSize, scaledSize) end
-			blipScale, blipCount = mapScale, n
-		end
+		if mapScale <= 0 then mapScale = 1 end
+		DMV_BlipZoomDiv = mapScale
+		origUpdateBlips()
 	end
 
 	-- 6. Mouse clipping while zoomed
@@ -645,25 +630,8 @@ end
 local function DMV_ApplypfUICompat()
 	if not (pfUI and pfUI.map) then return end
 
-	-- Grey out and disable DMV's World Map Slider when pfUI is enabled
-	if DMV_WindowScaleSlider then
-		DMV_WindowScaleSlider:Disable()
-		if DMV_WindowScaleSliderLow then DMV_WindowScaleSliderLow:SetVertexColor(0.5, 0.5, 0.5) end
-		if DMV_WindowScaleSliderHigh then DMV_WindowScaleSliderHigh:SetVertexColor(0.5, 0.5, 0.5) end
-	end
-
-	local origCreateOptions = DMV_CreateInterfaceOptionsPanel
-	if origCreateOptions and not DMV_OptionsPanelPfUIHooked then
-		DMV_OptionsPanelPfUIHooked = true
-		DMV_CreateInterfaceOptionsPanel = function()
-			origCreateOptions()
-			if DMV_WindowScaleSlider then
-				DMV_WindowScaleSlider:Disable()
-				if DMV_WindowScaleSliderLow then DMV_WindowScaleSliderLow:SetVertexColor(0.5, 0.5, 0.5) end
-				if DMV_WindowScaleSliderHigh then DMV_WindowScaleSliderHigh:SetVertexColor(0.5, 0.5, 0.5) end
-			end
-		end
-	end
+	-- DMV's native World Map Size row has a modify predicate that disables it
+	-- whenever pfUI's map module owns the world map scale.
 
 	if not pfUI.api or not pfUI.api.SkinDropDown then return end
 
@@ -689,7 +657,7 @@ local function DMV_ApplypfUICompat()
 		SkinCustomList(DMV_MarkerList)
 		SkinCustomList(DMV_AreaList)
 
-		if DMV_HideMarkerList then DMV_HideMarkerList() end
+		DMV_HideMarkerList()
 
 		local pfUI_CoordsOffsetY = -5
 
@@ -793,19 +761,7 @@ end
 
 local function DMV_ScheduleAtlasPriming()
 	if not AtlasFrame then return end
-	local primerFrame = CreateFrame("Frame")
-	primerFrame.timer = 0
-	primerFrame:SetScript("OnUpdate", function(self, elapsed)
-		-- New ClassicAPI runner passes (self, elapsed) positionally.
-		-- Fall back to legacy globals for older runner compatibility.
-		self = self or primerFrame
-		elapsed = tonumber(elapsed) or tonumber(arg1) or 0
-		self.timer = self.timer + elapsed
-		if self.timer >= 0.5 then
-			self:SetScript("OnUpdate", nil)
-			DMV_ApplyAtlasPrimingFix()
-		end
-	end)
+	C_Timer.After(0.5, DMV_ApplyAtlasPrimingFix)
 end
 
 -- Atlas AutoSelect fix
@@ -818,7 +774,6 @@ end
 -- AtlasFrame is shown so the correct map is preserved, then restore the
 -- original setting when AtlasFrame is closed.
 local function DMV_ApplyAtlasAutoSelectFix()
-	if not DMV_OpenAtlasBoss then return end
 	local orig = DMV_OpenAtlasBoss
 	local restorePending = false
 	local hooked = false
@@ -892,6 +847,53 @@ local function DMV_ApplypfQuestCompat()
 		return origShow(...)
 	end
 
+	-- pfQuest (map.lua) raises the stock world map player arrow, an unnamed
+	-- MinimapArrow Model child of WorldMapFrame, to frame level 255. On an
+	-- entrance map the real zone stays underneath, so that arrow is drawn over
+	-- DMV_Container as a second arrow (DMV only fades WorldMapPlayer, which is
+	-- the arrow's tooltip frame). Drop it below the container while the
+	-- entrance map is suppressing stock icons, and give pfQuest its level back.
+	local stockArrow, savedArrowLevel
+	local function FindStockArrow()
+		if stockArrow then return stockArrow end
+		local kids = { WorldMapFrame:GetChildren() }
+		for i = 1, table.getn(kids) do
+			local v = kids[i]
+			if v:IsObjectType("Model") and not v:GetName() then
+				local model = v:GetModel()
+				if type(model) == "string" and string.find(strlower(model), "interface\\minimap\\minimaparrow") then
+					stockArrow = v
+					return v
+				end
+			end
+		end
+	end
+
+	local origSuppress = DMV_EntranceSuppressStockMap
+	DMV_EntranceSuppressStockMap = function(...)
+		local result = origSuppress(...)
+		if not savedArrowLevel and DMV_Container and DMV_IsViewingEntrance()
+			and WorldMapFrame:IsVisible() then
+			local arrow = FindStockArrow()
+			local below = DMV_Container:GetFrameLevel() - 1
+			if arrow and below >= 0 and arrow:GetFrameLevel() > below then
+				savedArrowLevel = arrow:GetFrameLevel()
+				arrow:SetFrameLevel(below)
+			end
+		end
+		return result
+	end
+
+	local origRestore = DMV_EntranceRestoreStockMap
+	DMV_EntranceRestoreStockMap = function(...)
+		local result = origRestore(...)
+		if savedArrowLevel then
+			if stockArrow then stockArrow:SetFrameLevel(savedArrowLevel) end
+			savedArrowLevel = nil
+		end
+		return result
+	end
+
 	local origHide = DMV_HideFrames
 	DMV_HideFrames = function(...)
 		local result = origHide(...)
@@ -948,6 +950,54 @@ local function DMV_ApplyQuestieCompat()
 	end
 end
 
+-- Top bar mouse blocker
+-- The world map's top bar (title, dropdowns, zoom out) is drawn partly
+-- outside WorldMapFrame's own mouse area, so the mouse passed through it to
+-- whatever sits below (minimap, buffs) and their tooltips showed on top of
+-- the map. This invisible frame takes the mouse over that bar. It sits at
+-- WorldMapFrame's own frame level, so every control on the bar (all at a
+-- higher level) still gets clicks. Dragging it moves the map when the map is
+-- movable.
+local TOPBAR_BLOCKER_HEIGHT = 68
+local BOTTOMBAR_BLOCKER_HEIGHT = 30
+local function DMV_ApplyTopBarBlocker()
+	if pfUI and pfUI.map then return end
+	if not WorldMapFrame or not WorldMapButton then return end
+	if DMV_TopBarBlocker then return end
+	local f = CreateFrame("Frame", "DMV_TopBarBlocker", WorldMapFrame)
+	f:SetFrameLevel(WorldMapFrame:GetFrameLevel())
+	-- Magnify zooms and scrolls WorldMapButton inside its scroll frame, so
+	-- the scroll frame (the visible map area) is the stable anchor.
+	local anchor = WorldMapFrameScrollFrame or WorldMapButton
+	f:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", -10, 0)
+	f:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 10, 0)
+	f:SetHeight(TOPBAR_BLOCKER_HEIGHT)
+	f:EnableMouse(true)
+	f:SetScript("OnMouseDown", function()
+		if WorldMapFrame:IsMovable() then WorldMapFrame:StartMoving() end
+	end)
+	f:SetScript("OnMouseUp", function()
+		WorldMapFrame:StopMovingOrSizing()
+	end)
+	f:SetScript("OnHide", function()
+		WorldMapFrame:StopMovingOrSizing()
+	end)
+
+	-- Magnify: the bottom bar (cursor and player coordinates) has the same
+	-- problem, letting action bar tooltips through, so it gets a blocker too.
+	if IsAddOnLoaded("Magnify") and WorldMapFrameScrollFrame then
+		local b = CreateFrame("Frame", "DMV_BottomBarBlocker", WorldMapFrame)
+		b:SetFrameLevel(WorldMapFrame:GetFrameLevel())
+		b:SetPoint("TOPLEFT", WorldMapFrameScrollFrame, "BOTTOMLEFT", -10, 0)
+		b:SetPoint("TOPRIGHT", WorldMapFrameScrollFrame, "BOTTOMRIGHT", 10, 0)
+		b:SetHeight(BOTTOMBAR_BLOCKER_HEIGHT)
+		b:EnableMouse(true)
+		b:SetScript("OnMouseDown", f:GetScript("OnMouseDown"))
+		b:SetScript("OnMouseUp", f:GetScript("OnMouseUp"))
+		b:SetScript("OnHide", f:GetScript("OnHide"))
+	end
+end
+
 -- Apply every compat layer once, on the first PLAYER_ENTERING_WORLD (all
 -- addons and saved variables are loaded by then). PLAYER_ENTERING_WORLD fires
 -- on every loading screen, and these functions wrap DMV functions and create
@@ -967,4 +1017,5 @@ compatFrame:SetScript("OnEvent", function()
 	DMV_ApplyShaguCoordCompat()
 	DMV_ApplypfQuestCompat()
 	DMV_ApplyQuestieCompat()
+	DMV_ApplyTopBarBlocker()
 end)

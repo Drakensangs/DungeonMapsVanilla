@@ -25,7 +25,7 @@ Regarding compatibility, I haven't tested any world map altering addons other th
 
 ## Known Limitations
 
- - players who do NOT have the addon installed will still have their party/raid blips shown, however, they will appear between floors and be hidden past a distance of 100 yards or so
+ - players who do NOT have the addon installed will still have their party/raid blips shown, however, they will appear between floors
  - if your game or system crashes while you're inside a dungeon, the addon won't be able to save your last known floor location; this can be easily fixed by opening the Areas dropdown menu and shift clicking the floor you're on
 
 ## 👨‍💻 **Author**

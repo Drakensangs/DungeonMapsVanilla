@@ -62,7 +62,7 @@ DMV_FloorNames = {
 	["BlackfathomDeeps"] = { L["The Pool of Ask'Ar"], L["Moonshrine Sanctum"], L["The Forgotten Pool"] },
 	["Gnomeregan"]		 = { L["The Hall of Gears"], L["The Dormitory"], L["Launch Bay"], L["Tinkers' Court"] },
 	["Uldaman"]			 = { L["Hall of the Keepers"], L["Khaz'Goroth's Seat"] },
-	["TheTempleofAtalhakkar"] = { L["The Temple of Atal' Hakkar"], L["Great Hall"], L["The Pit of Refuse"] },
+	["TheTempleofAtalhakkar"] = { L["The Temple of Atal'Hakkar"], L["Great Hall"], L["The Pit of Refuse"] },
 	["Maraudon"]		 = { L["Caverns of Maraudon"], L["Zaetar's Grave"] },
 	["BlackrockDepths"]  = { L["Detention Block"], L["Shadowforge City"] },
 	["BlackrockSpire"]	 = { L["Tazz'Alaor"], L["Skitterweb Tunnels"], L["Hordemar City"], L["Hall of Blackhand"], L["Dragonspire Hall"], L["The Rookery"], L["Blackrock Stadium"] },
@@ -1022,5 +1022,241 @@ DMV_FloorMapRects = {
 		[4] = { locLeft=-3087.02,  locRight=-4287.35,  locTop=3136.83,   locBottom=2336.61   },
 		[5] = { locLeft=-2330.28,  locRight=-4400.09,  locTop=3691.22,   locBottom=2311.34, default=true },
 		[6] = { locLeft=-4866.35,  locRight=-5522.29,  locTop=3816.54,   locBottom=3379.25   },
+	},
+}
+
+
+-- Dungeon entrances
+--
+-- Open-world areas in front of dungeons and raids that have no world map of
+-- their own. These tables mirror the dungeon tables above so editing them
+-- works the same way, with two differences:
+--   * Entrances are never listed in the Dungeons/Raids dropdowns.
+--   * Entrances do not use markers.
+--
+-- Entrance key: the entrance area's real AreaTable.dbc zone ID (e.g. 25 for
+-- Blackrock Mountain). Entrances are stored separately from DMV_DungeonByMapID,
+-- so their zone IDs never collide with dungeon/raid instance map IDs.
+
+-- Each entry: { folderName, displayName[, worldMapID] }
+-- folderName  : folder containing the map's textures (under Maps\)
+-- displayName : shown in the zone dropdown label while on the entrance map
+-- worldMapID  : optional Map.dbc continent ID (0 = Eastern Kingdoms,
+--               1 = Kalimdor). Omit to allow on any open-world map.
+DMV_EntranceByMapID = {
+	[25]   = { "BlackrockMountainEntrance", 	L["Blackrock Mountain"], 		0 },
+	[718]  = { "WailingCavernsEntrance",		L["Wailing Caverns"], 			1 },
+	[719]  = { "BlackfathomDeepsEntrance",		L["Blackfathom Deeps"], 		1 },
+	[721]  = { "GnomereganEntrance",			L["Gnomeregan"], 				0 },
+	[722]  = { "RazorfenDownsEntrance",			L["Razorfen Downs"], 			1 },
+	[796]  = { "ScarletMonasteryEntrance",		L["Scarlet Monastery"],			0 },
+	[1337] = { "UldamanEntrance",				L["Uldaman"],					0 },
+	[1477] = { "TheTempleofAtalhakkarEntrance", L["The Temple of Atal'Hakkar"], 0 },
+	[1581] = { "DeadminesEntrance", 			L["The Deadmines"], 			0 },
+	[2100] = { "MaraudonEntrance", 				L["Maraudon"], 					1 },
+	[2557] = { "DiremaulEntrance",				L["Dire Maul"], 				1 },
+	[3478] = { "AhnQirajEntrance",				L["Ahn'Qiraj"], 				1 },
+}
+
+-- Floors (same format as DMV_DungeonFloors; omit for single-floor entrances)
+DMV_EntranceFloors = {
+	["BlackrockMountainEntrance"]	  = {1, 2, 3},
+	["RazorfenDownsEntrance"]		  = {1, 2},
+	["MaraudonEntrance"]			  = {1, 2},
+	["TheTempleofAtalhakkarEntrance"] = {1, 2},
+}
+
+-- Floor names (same format as DMV_FloorNames)
+DMV_EntranceFloorNames = {
+	["BlackrockMountainEntrance"]	  = { L["Blackrock Spire"], L["Blackrock Caverns"], L["Blackrock Depths"] },
+	["RazorfenDownsEntrance"] 		  = { L["Razorfen Downs Entrance"], L["Razorfen Downs"] },
+	["MaraudonEntrance"] 			  = { L["Foulspore Cavern"], L["The Wicked Grotto"] },
+	["TheTempleofAtalhakkarEntrance"] = { L["Sunken Temple Entrance"], L["Sunken Temple"] },
+}
+
+-- Rules for entering, moving between the floors of and leaving an entrance
+-- map. They use the coordinate and subzone format of DMV_FloorTransitions
+-- (x/y/z + xDir/yDir/zDir, xMin..zMax bounds), plus these fields:
+--
+--   fromMap = areaID   Enter from that zone (AreaTable ID or a table of IDs;
+--                      toFloor defaults to 1). With coordinates, the entrance's
+--                      own area also counts when the client switches to it
+--                      before the gate. Without coordinates, it fires on a
+--                      zone change from fromMap into the entrance.
+--   toMap = areaID     Leave the map and show that zone on the world map,
+--                      even while the client still reports the entrance area.
+--   fromFloor/toFloor  Change floors on the map, as in DMV_FloorTransitions
+--                      (no fromFloor = any floor).
+--   toMap alone        World map fallback, e.g.
+--                      { toMap=40, subzone="Defias Hideout", zMin=43, zMax=46 }
+--                      (no floor, fromMap, fromInstance, onArrival or x/y/z
+--                      fields). Only used off the entrance map: where no zone
+--                      map covers the player, the world map shows toMap
+--                      instead of the continent. Kept until the subzone changes.
+--   fromInstance = id  Leaving that instance (Map.dbc ID or a table of IDs).
+--                      Enters toFloor only if its floor rect (and any bounds)
+--                      hold the landing spot.
+--                      With toMap: an exit that lands off the map, e.g.
+--                      { fromInstance=36, toMap=40, zMin=90, zMax=98 }.
+--   onArrival = true   Only checked on login/reload without a snapshot, after
+--                      a summon and after a teleport, never while walking.
+--                      Use bounds (or Dir="eq"): there is no crossing to detect.
+--                      With toMap: arriving off the map shows that zone.
+--
+-- Optional conditions (Vanilla area IDs and subzone names often spill onto
+-- the zones around them):
+--   areaID         AreaTable zone ID (or table) from C_Map.GetBestMapForUnit
+--   subzone        subzone/zone name or AreaTable ID (or table of either)
+--   areaIDMode, subzoneMode
+--                  "condition" (default with coordinates, fromInstance or
+--                  onArrival) or "trigger" (default when used alone)
+--   notAreaID      AreaTable ID (or table) that must NOT match
+--   notSubzone     subzone/zone name or ID (or table) that must NOT match
+--
+-- Examples:
+--   { fromMap=51, toFloor=1, x=-7377, xDir="lt", yMin=-1140, yMax=-1075 },
+--   { fromFloor=1, toMap=51, x=-7377, xDir="gt", yMin=-1140, yMax=-1075 },
+--   { fromFloor=1, toFloor=3, z=210, zDir="lt" },
+--   { fromInstance=230, toFloor=3 },
+--   { onArrival=true, toFloor=1, xMin=-7767, xMax=-7377 },
+DMV_EntranceTransitions = {
+	[25] = {
+		{ fromMap=25, toFloor=1, x=-7377.65, xDir="lt", yMin=-1120, yMax=-1085 },
+		{ fromFloor=1, toMap=51, x=-7377.65, xDir="gt", yMin=-1120, yMax=-1085 },
+		{ fromMap=46, toFloor=1, x=-7780, xDir="gt", yMin=-1145, yMax=-1115 },
+		{ fromFloor=1, toMap=46, x=-7780, xDir="lt", yMin=-1145, yMax=-1115 },
+		{ fromFloor=1, toFloor=2, y=-1245.4, yDir="lt", xMin=-7625, xMax=-7605, zMin=230, zMax=255 },
+		{ fromFloor=2, toFloor=1, y=-1245.4, yDir="gt", xMin=-7625, xMax=-7605, zMin=230, zMax=255 },
+		{ fromFloor=2, toFloor=1, z=273, zDir="gt" },
+		{ fromFloor=1, toFloor=2, x=-7585, xDir="gt", yMin=-1295, yMax=-1270, zMin=245.5, zMax=255 },
+		{ fromFloor=1, toFloor=3, x=-7591, xDir="gt", yMin=-1210, yMax=-880, zMin=130, zMax=173 },
+		{ fromFloor=3, toFloor=1, x=-7591, xDir="lt", yMin=-1210, yMax=-880, zMin=130, zMax=173 },
+		{ fromFloor=1, toFloor=3, z=200, zDir="lt", xMin=-7600, xMax=-7086.6 },
+		{ fromFloor=3, toFloor=1, z=200, zDir="gt", xMin=-7600, xMax=-7086.6 },
+		{ fromFloor=1, toFloor=2, subzone=1583, z=273, zDir="lt" },
+		{ toMap=46, yMin=-1200, yMax=-1095, xMin=-8025, xMax=-7770, areaID=25 },
+		{ fromFloor=1, toMap=51, areaID=51 },
+		{ onArrival=true, toFloor=2, subzone=1583, zMin=245.5, zMax=273 },
+		{ onArrival=true, toFloor=2, xMin=-7628, xMax=-7585, yMin=-1288, yMax=-1250, zMin=234, zMax=263 },
+		{ onArrival=true, toFloor=1, areaID=25 },
+		{ onArrival=true, toFloor=3, zMax=200 },
+		{ onArrival=true, toMap=46, yMin=-1200, yMax=-1095, xMin=-8025, xMax=-7770, areaID=25 },
+	},
+	[718] = {
+		{ fromMap=17, toFloor=1, areaID=718 },
+		{ fromFloor=1, toMap=17, notAreaID=718 },
+		{ onArrival=true, toFloor=1, areaID=718 },
+	},
+	[719] = {
+		{ fromMap=331, toFloor=1, areaID=719 },
+		{ fromFloor=1, toMap=331, areaID=331 },
+		{ onArrival=true, toFloor=1, areaID=719 },
+	},
+	[721] = {
+		{ fromMap=1, toFloor=1, areaID=721 },
+		{ fromFloor=1, toMap=1, notAreaID=721 },
+		{ onArrival=true, toFloor=1, areaID=721 },
+	},
+	[722] = {
+		{ fromMap=17, toFloor=1, subzone=1316 },
+		{ fromFloor=1, toFloor=2, areaID=722 },
+		{ fromFloor=2, toFloor=1, areaID=17 },
+		{ fromFloor=1, toMap=17, notSubzone=1316, areaID=17 },
+		{ fromFloor=1, toMap=400, areaID=400 },
+		{ onArrival=true, toFloor=2, areaID=722 },
+		{ onArrival=true, toFloor=1, subzone=1316 },
+	},
+	[796] = {
+		{ fromMap=85, toFloor=1, areaID=796 },
+		{ fromFloor=1, toMap=85, notAreaID=796 },
+		{ onArrival=true, toFloor=1, areaID=796 },
+	},
+	[1337] = {
+		{ fromMap=3, toFloor=1, areaID=1337 },
+		{ fromFloor=1, toMap=3, notAreaID=1337 },
+		{ onArrival=true, toFloor=1, areaID=1337 },
+		{ fromInstance=70, toMap=3, zMin=264, zMax=274 },
+	},
+	[1477] = {
+		{ fromMap=8, toFloor=1, areaID=1477 },
+		{ fromFloor=1, toMap=8, areaID=8 },
+		{ fromFloor=1, toFloor=2, areaID=1477, z=-16.5, zDir="lt" },
+		{ fromFloor=2, toFloor=1, areaID=1477, z=-16.5, zDir="gt" },
+		{ onArrival=true, toFloor=2, areaID=1477, zMin=-115, zMax=-16.5 },
+		{ onArrival=true, toFloor=1, areaID=1477 },
+	},
+	[1581] = {
+		{ fromMap=1581, toFloor=1, x=-11115.78, xDir="lt", yMin=1475, yMax=1487, zMin=30, zMax=41 },
+		{ fromFloor=1, toMap=40, x=-11115.78, xDir="gt", yMin=1475, yMax=1487, zMin=30, zMax=41 },
+		{ fromInstance=36, toMap=40, zMin=90, zMax=98 },
+		{ fromFloor=1, toMap=40, z=42, zDir="gt", areaID=1581 },
+		{ onArrival=true, toFloor=1, subzone=1581, zMin=10, zMax=36.5 },
+		{ onArrival=true, toMap=40, subzone=1581, zMin=65, zMax=106 },
+		{ onArrival=true, toMap=40, subzone=L["Defias Hideout"] },
+		{ onArrival=true, toMap=40, areaID=1581, zMin=42, zMax=106 },
+		{ toMap=40, subzone=1581, zMin=43, zMax=46 },
+		{ toMap=40, subzone=1581, zMin=65, zMax=106 },
+		{ toMap=40, subzone=L["Defias Hideout"], zMin=43, zMax=46 },
+	},
+	[2100] = {
+		{ fromMap=2100, toFloor=1, y=2935.7, yDir="gt", xMin=-1434, xMax=-1412, zMin=133, zMax=150 },
+		{ fromFloor=1, toMap=405, y=2935.7, yDir="lt", xMin=-1434, xMax=-1412, zMin=133, zMax=150 },
+		{ fromFloor=1, toFloor=2, y=2903, yDir="lt", xMin=-1427, xMax=-1414, zMin=92, zMax=106 },
+		{ fromFloor=2, toFloor=1, y=2903, yDir="gt", xMin=-1427, xMax=-1414, zMin=92, zMax=106 },
+		{ fromFloor=1, toFloor=2, y=2910, yDir="lt", xMin=-1390, xMax=-1370, zMin=88, zMax=103 },
+		{ fromFloor=2, toFloor=1, y=2910, yDir="gt", xMin=-1390, xMax=-1370, zMin=88, zMax=103 },
+		{ fromInstance=349, toFloor=2, zMin=83, zMax=88 },
+		{ fromInstance=349, toFloor=1 },
+		{ onArrival=true, toFloor=2, xMin=-1332, xMax=-1132, yMin=2870, yMax=3056, zMin=70, zMax=94.5 },
+		{ onArrival=true, toFloor=2, xMin=-1447, xMax=-1410, yMin=2853, yMax=2897.8, zMin=70, zMax=93 },
+		{ onArrival=true, toFloor=2, xMin=-1415, xMax=-1330, yMin=2838, yMax=2894, zMin=70, zMax=93 },
+		{ onArrival=true, toFloor=2, xMin=-1390, xMax=-1370, yMin=2910.1, yMax=3056, zMin=70, zMax=93 },
+		{ onArrival=true, toFloor=2, xMin=-1450, xMax=-1330, yMin=2888, yMax=2935, zMin=70, zMax=93 },
+		{ onArrival=true, toFloor=1, areaID=2100 },
+		{ fromFloor=1, toMap=405, areaID=405 },
+		{ toMap=405, areaID=2100, xMin=-1450, xMax=-1385, yMin=2890, yMax=2925 },
+	},
+	[2557] = {
+		{ fromMap=2557, toFloor=1, y=1225, yDir="lt", xMin=-4197, xMax=-4166 },
+		{ fromFloor=1, toMap=357, y=1225, yDir="gt", xMin=-4197, xMax=-4166 },
+		{ toMap=357, y=1225, yDir="gt", xMin=-4197, xMax=-4166 },
+		{ fromInstance=429, toFloor=1 },
+		{ onArrival=true, toFloor=1, areaID=2557 },
+		{ toMap=357, subzone=2557 },
+		{ toMap=357, subzone="Eldreth Row" },
+	},
+	[3478] = {
+		{ fromMap=1377, toFloor=1, areaID=3478 },
+		{ fromFloor=1, toMap=1377, notAreaID=3478 },
+		{ onArrival=true, toFloor=1, areaID=3478 },
+	},
+}
+
+-- Floor rects (same format as DMV_FloorMapRects)
+DMV_EntranceFloorMapRects = {
+	[718]  = { [1] = { locLeft=-1902.5,	   locRight=-2472.5,	locTop=-490,	  locBottom=-870		 }},
+	[719]  = { [1] = { locLeft=1019.9,	   locRight=514.7,		locTop=4373.5,	  locBottom=4036.7		 }},
+	[721]  = { [1] = { locLeft=1082.92883, locRight=352.441376, locTop=-4762.886, locBottom=-5230.118	 }},
+	[796]  = { [1] = { locLeft=-660.0049,  locRight=-864.9951,	locTop=2948.83,	  locBottom=2812.17		 }},
+	[1337] = { [1] = { locLeft=-2748.75,   locRight=-3311.25,	locTop=-5955,	  locBottom=-6330		 }},
+	[1581] = { [1] = { locLeft=1793.18,	   locRight=1343.29,	locTop=-11054.94, locBottom=-11354.86	 }},
+	[2557] = { [1] = { locLeft=2014,	   locRight=690,		locTop=-3401,	  locBottom=-4270		 }},
+	[3478] = { [1] = { locLeft=3932.67,	   locRight=-177.43469,	locTop=-8005.2,	  locBottom=-10929.19873 }},
+	[25] = {
+		[1] = { locLeft=-761.25,	locRight=-1473.75,	 locTop=-7325,		 locBottom=-7800	   },
+		[2] = { locLeft=-1145,		locRight=-1400,		 locTop=-7480,		 locBottom=-7650	   },
+		[3] = { locLeft=-627.486,	locRight=-1387.51,	 locTop=-7086.65869, locBottom=-7593.34131 },
+	},
+	[722] = {
+		[1] = { locLeft=-1811.1000,	locRight=-2880.6178, locTop=-4212.8682,  locBottom=-4925.8800  },
+		[2] = { locLeft=-2243.79,	locRight=-2600.42,	 locTop=-4554.29,	 locBottom=-4792.04	   },
+	},
+	[1477] = {
+		[1] = { locLeft=-3675.5870,	locRight=-4148.1141, locTop=-10257.1942, locBottom=-10572.2123 },
+		[2] = { locLeft=-3590.50,	locRight=-4135.06,	 locTop=-10095.53,	 locBottom=-10458.57   },
+	},
+	[2100] = {
+		[1] = { locLeft=3085.5,		locRight=2485.5,	 locTop=-1250,		 locBottom=-1650	   },
+		[2] = { locLeft=3165.01,	locRight=2604.99,	 locTop=-1092.32666, locBottom=-1465.67334 },
 	},
 }

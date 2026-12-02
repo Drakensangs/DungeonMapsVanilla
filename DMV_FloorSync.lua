@@ -2,29 +2,16 @@
 --
 -- Floor-aware party/raid blips.
 --
--- The 1.12 client (even with ClassicAPI) gives an addon only two facts about
--- another group member inside an instance:
---   * their 3D world position (UnitPosition), and only while they are inside
---	   the client's object sync window;
---   * their zone-level area ID (C_Map.GetBestMapForUnit / UNIT_AREA_CHANGED),
---	   which is the same for every floor of a dungeon.
--- No API reports another unit's subzone, WMO group or minimap text, and
--- DMV's floor transitions depend on exactly that information (plus the
--- unit's full movement history). So no client-side function can compute
--- another player's floor with certainty.
+-- For another group member the client only gives a position (live when in
+-- view, otherwise the last server position or nil) and a zone-level area ID
+-- that is the same on every floor. Floor detection needs subzone text and
+-- movement history, which no API reports for other units, so floors are
+-- shared between DMV users instead.
 --
--- This module therefore resolves a member's floor from two sources, in
--- order of authority. Members whose floor is unknown (typically players
--- without DMV) use the legacy display: drawn only while the viewer looks at
--- their own floor, and only while inside the client's position range.
---
---   1. "sync"   - the member runs DMV and broadcasts the floor their own DMV
---				   shows (addon message, prefix DMVF). Exact, apart from the
---				   network delay at the moment they change floor.
---   2. "layout" - the dungeon layout settles it on its own: single-floor
---				   maps, and maps whose floors are separate instance copies
---				   (Scarlet Monastery wings), where any member we can see
---				   must be on our floor.
+-- Layout resolves single-floor maps and separate-instance floors first.
+-- Other floors use the member's DMVF broadcast of their actual floor.
+-- Without a known floor, show the member on the viewer's actual floor and
+-- any overview containing it, provided a usable position is available.
 
 DMV_FS = DMV_FS or {}
 local FS = DMV_FS
@@ -92,34 +79,34 @@ end
 -- DMV_FloorMapRects is static, so counts are cached (this runs per group
 -- member per frame while the map is open).
 local floorCounts = {}
-local function FloorCount(mapID)
-	local n = floorCounts[mapID]
+local function FloorCount(syncKey)
+	local n = floorCounts[syncKey]
 	if n then return n end
-	local rects = DMV_FloorMapRects and DMV_FloorMapRects[mapID]
+	local rects
+	if type(syncKey) == "string" and string.sub(syncKey, 1, 1) == "E" then
+		local id = tonumber(string.sub(syncKey, 2))
+		rects = id and DMV_GetMapRects(id, "entrance")
+	else
+		rects = DMV_GetMapRects(syncKey, "instance")
+	end
 	if not rects then return 0 end
 	n = 0
 	for _ in pairs(rects) do n = n + 1 end
-	floorCounts[mapID] = n
+	floorCounts[syncKey] = n
 	return n
 end
-FS.FloorCount = FloorCount
 
--- Returns mapID, floor of the dungeon the player is physically in, or nil.
+-- Returns syncKey, floor of the dungeon (numeric mapID) or dungeon entrance
+-- ("E" .. zoneID) the player is physically in, or nil.
 -- Uses DMV's per-loading-screen instance cache: this runs per group member
 -- per refresh in Scarlet Monastery.
 function DMV_FS_GetOwnState()
-	local instanceType, mapID
-	if DMV_GetInstanceCached then
-		instanceType, mapID = DMV_GetInstanceCached()
-	else
-		local _
-		_, instanceType, _, _, _, _, _, mapID = GetInstanceInfo()
-	end
-	if instanceType ~= "party" and instanceType ~= "raid" then return nil end
-	if not mapID or not (DMV_DungeonByMapID and DMV_DungeonByMapID[mapID]) then return nil end
-	local floor = DMV_GetActualFloor and DMV_GetActualFloor()
+	local mapID, mapKind = DMV_GetRealMapID()
+	if not mapID or not DMV_GetMapEntry(mapID, mapKind) then return nil end
+	local floor = DMV_GetActualFloor()
 	if not floor or floor == 0 then return nil end
-	return mapID, floor
+	local syncKey = (mapKind == "entrance") and ("E" .. mapID) or mapID
+	return syncKey, floor
 end
 
 local function GroupChannel()
@@ -128,19 +115,21 @@ local function GroupChannel()
 	return nil
 end
 
--- Calls fn(unit) for every group member except the player.
+-- Calls fn(unit) for every group member except the player; stops early
+-- when fn returns true.
 local function ForEachGroupUnit(fn)
 	local n = GetNumRaidMembers()
 	if n > 0 then
 		for i = 1, n do
 			local u = "raid" .. i
-			if not UnitIsUnit(u, "player") then fn(u) end
+			if not UnitIsUnit(u, "player") and fn(u) then return end
 		end
 	else
-		for i = 1, GetNumPartyMembers() do fn("party" .. i) end
+		for i = 1, GetNumPartyMembers() do
+			if fn("party" .. i) then return end
+		end
 	end
 end
-FS.ForEachGroupUnit = ForEachGroupUnit
 
 local function Send(text)
 	local ch = GroupChannel()
@@ -196,18 +185,17 @@ function FS.SomeoneFar(py, px, map)
 	local far = false
 	local n2 = POS_NEAR * POS_NEAR
 	ForEachGroupUnit(function(u)
-		if far then return end
 		if not PeerEntry(UnitName(u), map, t) or not UnitIsConnected(u) then return end
-		local ux, uy = UnitPosition(u)
-		if not uy then far = true; return end
+		local ux, uy = DMV_UnitPosition(u)
+		if not uy then far = true; return true end
 		local dy, dx = uy - py, ux - px
-		if dy * dy + dx * dx > n2 then far = true end
+		if dy * dy + dx * dx > n2 then far = true; return true end
 	end)
 	return far
 end
 
 function DMV_FS_SendPosition(t, map)
-	local px, py, pz = UnitPosition("player")
+	local px, py, pz = DMV_UnitPosition("player")
 	if not py then return end
 	-- Skip entirely while every DMV user in the group is well inside client
 	-- range: they already see our real position. POS_NEAR stays far below
@@ -262,8 +250,9 @@ function DMV_FS_OnAddonMessage(prefix, msg, channel, sender)
 			DMV_FS_SendState(true)
 		end
 	elseif kind == "P" then
-		local _, _, map, y, x, z = string.find(rest or "", "^(%d+):(%-?%d+):(%-?%d+):(%-?%d+)$")
-		map, y, x, z = tonumber(map), tonumber(y), tonumber(x), tonumber(z)
+		local _, _, map, y, x, z = string.find(rest, "^(E?%d+):(%-?%d+):(%-?%d+):(%-?%d+)$")
+		map = tonumber(map) or map
+		y, x, z = tonumber(y), tonumber(x), tonumber(z)
 		if not map or not y or not x or not z then return end
 		-- Positions arrive continuously; update the sender's entry in place.
 		local e = FS.remotePos[sender]
@@ -271,13 +260,19 @@ function DMV_FS_OnAddonMessage(prefix, msg, channel, sender)
 		e.map, e.y, e.x, e.z, e.t = map, y, x, z, Now()
 	elseif kind == "S" then
 		-- The optional third field is the old "trust" flag; it is ignored.
-		local _, _, map, floor = string.find(rest or "", "^(%d+):(%d+):?(%d*)$")
-		map, floor = tonumber(map), tonumber(floor)
+		local _, _, map, floor = string.find(rest, "^(E?%d+):(%d+):?(%d*)$")
+		map = tonumber(map) or map
+		floor = tonumber(floor)
 		if not map or not floor then return end
 		if map == 0 or floor == 0 then
-			-- The member left the instance: drop their floor and their last
-			-- broadcast position, or a frozen blip would stay until it expires.
-			FS.remote[sender] = nil
+			-- Explicit off-map state, not "unknown floor". Keeping this report is
+			-- essential on entrance maps: the member's native open-world position
+			-- can still project onto the entrance artwork after they walk into a
+			-- normal zone. Do not expire it back into the legacy fallback; only a
+			-- later valid state or leaving the group clears it.
+			local e = FS.remote[sender]
+			if not e then e = {}; FS.remote[sender] = e end
+			e.map, e.floor, e.t = 0, 0, Now()
 			FS.remotePos[sender] = nil
 		else
 			local e = FS.remote[sender]
@@ -290,10 +285,17 @@ end
 -- Valid synced floor for a member name in the given map, or nil.
 function DMV_FS_GetSyncedFloor(name, mapID)
 	local e = name and FS.remote[name]
-	if not e then return nil end
+	if not e or e.map == 0 then return nil end
 	if (Now() - e.t) > STALE then FS.remote[name] = nil; return nil end
 	if e.map ~= mapID then return nil end
 	return e.floor
+end
+
+-- Has this member explicitly reported leaving every DMV map? Unlike a timed-
+-- out floor report, this remains authoritative until a new valid state arrives.
+function DMV_FS_IsUnitOffMap(name)
+	local e = name and FS.remote[name]
+	return e ~= nil and e.map == 0
 end
 
 -- Decision
@@ -314,6 +316,9 @@ end
 -- Should a blip for the member `name` be drawn on `viewedFloor`?
 -- remoteOnly: the position came from the member's broadcast, not the client.
 function DMV_FS_ShouldShowUnit(name, mapID, viewedFloor, actualFloor, remoteOnly)
+	-- A DMV user who reported an exit must never fall through to the legacy
+	-- native-position display, even while those coordinates overlap this map.
+	if DMV_FS_IsUnitOffMap(name) then return false end
 	local f
 	if remoteOnly then
 		f = DMV_FS_GetSyncedFloor(name, mapID)
@@ -361,14 +366,21 @@ end
 
 -- Event-driven lifecycle: no OnUpdate handler while inactive.
 local frame = CreateFrame("Frame", "DMV_FloorSyncFrame")
-FS.frame = frame
 FS.active = false
 
 local function ActiveMap()
 	if not GroupChannel() then return nil end
 	local _, kind, _, _, _, _, _, map = GetInstanceInfo()
-	if kind ~= "party" and kind ~= "raid" then return nil end
-	if map and DMV_DungeonByMapID and DMV_DungeonByMapID[map] then return map end
+	if kind == "party" or kind == "raid" then
+		if map and DMV_DungeonByMapID and DMV_DungeonByMapID[map] then return map end
+		return nil
+	end
+	-- Open world: the dungeon entrance area the player is in, if any
+	-- (DMV calls Refresh whenever it enters or leaves one).
+	if kind ~= "pvp" and kind ~= "arena" and DMV_GetActiveEntrance then
+		local entID = DMV_GetActiveEntrance()
+		if entID then return "E" .. entID end
+	end
 	return nil
 end
 
@@ -418,8 +430,7 @@ frame:RegisterEvent("CHAT_MSG_ADDON")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_LEAVING_WORLD")
 frame:RegisterEvent("PLAYER_LOGOUT")
-frame:RegisterEvent("PARTY_MEMBERS_CHANGED")
-frame:RegisterEvent("RAID_ROSTER_UPDATE")
+frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:RegisterEvent("ZONE_CHANGED_INDOORS")
 frame:RegisterEvent("ZONE_CHANGED")
@@ -433,7 +444,7 @@ frame:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		-- Fires on login/reload too; wait for DMV's own floor initialization.
 		Refresh(true, 2)
-	elseif event == "PARTY_MEMBERS_CHANGED" or event == "RAID_ROSTER_UPDATE" then
+	elseif event == "GROUP_ROSTER_UPDATE" then
 		Refresh(false, 1)
 		if FS.active then
 			PruneRemote()
