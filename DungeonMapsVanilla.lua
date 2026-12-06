@@ -4,7 +4,7 @@ local L = DMV_L
 
 -- ClassicAPI's own UnitPosition: SuperWoW replaces the global one with a
 -- different return shape. Returns x, y, z, Map.dbc map ID.
-DMV_UnitPosition = C_PlayerInfo and C_PlayerInfo.UnitPosition or UnitPosition
+DMV_UnitPosition = C_PlayerInfo.UnitPosition
 
 local DMV_Frames = {}
 local DMV_Textures = {}
@@ -119,13 +119,11 @@ local function DMV_BindImages(owner, onShow, onHide)
 	end
 end
 
--- Run `fn` after a frame script. ClassicAPI's intrinsic postcall binding
--- survives other addons replacing the handler with SetScript; without it
--- (older ClassicAPI) a plain HookScript is used. Returns true when the
--- postcall binding was used.
+-- ClassicAPI 1.24.4+: an existing intrinsic postcall survives SetScript.
+-- Empty intrinsic bindings return false, so install a normal hook instead.
+-- Return true only when the persistent postcall was installed.
 function DMV_HookScriptPost(frame, script, fn)
-	if LE_SCRIPT_BINDING_TYPE_INTRINSIC_POSTCALL then
-		frame:HookScript(script, fn, LE_SCRIPT_BINDING_TYPE_INTRINSIC_POSTCALL)
+	if frame:HookScript(script, fn, LE_SCRIPT_BINDING_TYPE_INTRINSIC_POSTCALL) then
 		return true
 	end
 	frame:HookScript(script, fn)
@@ -233,12 +231,11 @@ local function DMV_CreatePlayerArrow()
 	arrow:SetFrameLevel(DMV_Container:GetFrameLevel() + ARROW_LEVEL)
 	arrow:Hide()
 
-	-- Arrow texture: use the minimap arrow atlas if available, else a fallback
+	-- Use the minimap arrow atlas, with a texture fallback for missing atlas art.
 	local tex = DMV_CreateOverlayRegion(arrow, "OVERLAY")
 
-	-- Try to use the MinimapArrow atlas (available via ClassicAPI's SetAtlas backport)
-	local ok = pcall(function() tex:SetAtlas("MinimapArrow", false) end)
-	if not ok or not tex:GetTexture() then
+	tex:SetAtlas("MinimapArrow", false)
+	if not tex:GetTexture() then
 		-- Fallback: use a simple arrow-like texture
 		tex:SetTexture("Interface\\Minimap\\MinimapArrow")
 	end
@@ -539,8 +536,8 @@ function DMV_UpdatePlayerArrow()
 		arrow.px, arrow.py = px, py
 	end
 
-	local facing = GetPlayerFacing and GetPlayerFacing() or 0
-	if facing ~= arrow.facing and arrow.tex.SetRotation then
+	local facing = GetPlayerFacing()
+	if facing ~= arrow.facing then
 		arrow.tex:SetRotation(facing)
 		arrow.facing = facing
 	end
@@ -1006,8 +1003,6 @@ local function DMV_StartArrowUpdates()
 	if not DMV_RefreshTicker then
 		DMV_RefreshTicker = CreateFrame("Frame", "DMV_RefreshTicker")
 		DMV_RefreshTicker:SetScript("OnUpdate", function(self, elapsed)
-			-- Positional elapsed (ClassicAPI) or the legacy arg1 global.
-			elapsed = tonumber(elapsed) or tonumber(arg1) or 0
 			if DMV_Visible and DMV_CurrentDungeon and not DMV_PreviewMode then
 				DMV_UpdatePlayerArrow()
 				DMV_BlipElapsed = DMV_BlipElapsed + elapsed
@@ -1084,7 +1079,6 @@ function DMV_CreateFrames()
 	clickFrame:EnableMouse(true)
 
 	clickFrame:SetScript("OnMouseDown", function(self, button)
-		button = button or arg1
 		if button == "RightButton" then
 			local realDungeon = DMV_GetRealDungeon()
 			-- First right-click: return from a preview to the player's active map.
@@ -1642,11 +1636,7 @@ function DMV_RefreshMarkerList()
 end
 
 local function DMV_MarkerRow_OnClick(self)
-	-- Classic 1.12's legacy script runner supplies the clicked frame as `this`.
-	-- ClassicAPI's modern positional runner supplies it as `self`. Support both.
-	local button = self or this
-	if not button then return end
-	local item = DMV_MarkerItems[button:GetID()]
+	local item = DMV_MarkerItems[self:GetID()]
 	if not item then return end
 	if not DMV_Settings then DMV_Settings = {} end
 	if item.kind == "allmarkers" then
@@ -1858,8 +1848,6 @@ function DMV_OpenAtlasLootBoss(instanceKey, bossIndex)
 	end
 	delayFrame.timer = 0
 	delayFrame:SetScript("OnUpdate", function(self, elapsed)
-		-- Positional elapsed (ClassicAPI) or the legacy arg1 global.
-		elapsed = tonumber(elapsed) or tonumber(arg1) or 0
 		delayFrame.timer = delayFrame.timer + elapsed
 		if delayFrame.timer >= 0.1 then
 			delayFrame:SetScript("OnUpdate", nil)
@@ -2028,7 +2016,6 @@ local function DMV_CreateBossPin(pinIndex)
 	pin:SetScript("OnHide", function() DMV_ResetPinInteraction(pin) end)
 
 	pin:SetScript("OnMouseDown", function(self, button)
-		button = button or arg1
 		if button == "RightButton" then
 			DMV_HideFrames()
 			return
@@ -2058,9 +2045,7 @@ local function DMV_CreateBossPin(pinIndex)
 			end
 			pin.isDragging = true
 			pin:SetScript("OnUpdate", function(self, elapsed)
-				-- The new ClassicAPI runner passes (self, elapsed) positionally;
-				-- the old 1.12 runner set `this` as a global with no parameters.
-				local s = self or pin
+				local s = self
 				local csc = DMV_Container:GetEffectiveScale()
 				local mx, my = GetCursorPosition()
 				mx, my = mx / csc, my / csc
@@ -4068,7 +4053,6 @@ local function DMV_StartPreloadWatchdog()
 		local f = CreateFrame("Frame")
 		f.elapsed = 0
 		f:SetScript("OnUpdate", function(self, elapsed)
-			elapsed = tonumber(elapsed) or tonumber(arg1) or 0
 			f.elapsed = f.elapsed + elapsed
 			if f.elapsed < 1 then return end
 			f.elapsed = 0
@@ -4269,17 +4253,11 @@ EventFrame:RegisterEvent("CREATURE_DATA_LOAD_RESULT")
 EventFrame:RegisterEvent("GAMEOBJECT_DATA_LOAD_RESULT")
 EventFrame:RegisterEvent("QUEST_DATA_LOAD_RESULT")
 EventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid("PLAYER_STARTED_MOVING") then
+if C_EventUtils.IsEventValid("PLAYER_STARTED_MOVING") then
 	EventFrame:RegisterEvent("PLAYER_STARTED_MOVING")
 end
 
 EventFrame:SetScript("OnEvent", function(self, event, arg1, arg2)
-	-- Keep working with both ClassicAPI's positional dispatcher and the
-	-- original 1.12 dispatcher, which exposes event payloads as globals.
-	event = event or _G.event
-	if arg1 == nil then arg1 = _G.arg1 end
-	if arg2 == nil then arg2 = _G.arg2 end
-
 	if event == "ADDON_LOADED" and arg1 == "DungeonMapsVanilla" then
 		if not DMV_Settings then DMV_Settings = {} end
 		if DMV_Settings.bossPins	== nil then DMV_Settings.bossPins	 = true end
@@ -4548,14 +4526,13 @@ local function DMV_MapHidden()
 end
 
 -- Runs after WorldMapFrame's own OnShow/OnHide (so after the stock code has
--- set the map to the current zone). The postcall binding survives addons
--- that replace these scripts with SetScript (e.g. Magnify), so no polling
--- is needed. Without it, a poll frame catches opens and closes that the
--- plain hooks miss.
-local DMV_MapHooksPostcall = DMV_HookScriptPost(WorldMapFrame, "OnShow", DMV_MapShown)
-DMV_HookScriptPost(WorldMapFrame, "OnHide", DMV_MapHidden)
+-- set the map to the current zone). Installed postcall bindings survive
+-- SetScript replacements (e.g. Magnify). If either binding is unavailable,
+-- a poll frame catches opens AND closes that the plain hooks miss.
+local DMV_MapShowPostcall = DMV_HookScriptPost(WorldMapFrame, "OnShow", DMV_MapShown)
+local DMV_MapHidePostcall = DMV_HookScriptPost(WorldMapFrame, "OnHide", DMV_MapHidden)
 
-if not DMV_MapHooksPostcall then
+if not DMV_MapShowPostcall or not DMV_MapHidePostcall then
 	local DMV_MapPollFrame = CreateFrame("Frame", "DMV_MapPollFrame")
 	DMV_MapPollFrame:SetScript("OnUpdate", function()
 		if WorldMapFrame:IsVisible() then DMV_MapShown() else DMV_MapHidden() end

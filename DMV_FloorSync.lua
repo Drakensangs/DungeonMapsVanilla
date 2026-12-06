@@ -70,11 +70,6 @@ FS.elapsed	  = 0
 
 local function Now() return GetTime() end
 
-local function Arg(v, globalName)
-	if v ~= nil then return v end
-	return getglobal(globalName)
-end
-
 -- Own state
 -- DMV_FloorMapRects is static, so counts are cached (this runs per group
 -- member per frame while the map is open).
@@ -403,7 +398,6 @@ local function Stop()
 end
 
 local function OnUpdate(self, elapsed)
-	elapsed = tonumber(elapsed) or tonumber(getglobal("arg1")) or 0
 	FS.elapsed = FS.elapsed + elapsed
 	if FS.elapsed < TICK then return end
 	FS.elapsed = 0
@@ -436,9 +430,8 @@ frame:RegisterEvent("ZONE_CHANGED_INDOORS")
 frame:RegisterEvent("ZONE_CHANGED")
 
 frame:SetScript("OnEvent", function(self, event, a1, a2, a3, a4)
-	event = event or getglobal("event")
 	if event == "CHAT_MSG_ADDON" then
-		DMV_FS_OnAddonMessage(Arg(a1, "arg1"), Arg(a2, "arg2"), Arg(a3, "arg3"), Arg(a4, "arg4"))
+		DMV_FS_OnAddonMessage(a1, a2, a3, a4)
 	elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
 		Stop()
 	elseif event == "PLAYER_ENTERING_WORLD" then

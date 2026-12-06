@@ -147,10 +147,8 @@ local function DMV_ApplyMagnifyCompat()
 		if not arrowTextureSet and arrow.tex then
 			arrow.tex:SetTexture(magnifyTexture)
 			arrowTextureSet = true
-			if arrow.tex.SetRotation then
-				arrow.facing = (GetPlayerFacing and GetPlayerFacing()) or 0
-				arrow.tex:SetRotation(arrow.facing)
-			end
+			arrow.facing = GetPlayerFacing()
+			arrow.tex:SetRotation(arrow.facing)
 		end
 
 		local mapScale = (WorldMapDetailFrame and WorldMapDetailFrame:GetScale()) or 1
@@ -173,7 +171,6 @@ local function DMV_ApplyMagnifyCompat()
 	local function DMV_InstallWheelHandler()
 		if not DMV_ClickFrame then return end
 		DMV_ClickFrame:SetScript("OnMouseWheel", function(self, delta)
-			delta = delta or arg1
 			local sf = WorldMapFrameScrollFrame
 			if not sf or not WorldMapDetailFrame then return end
 
@@ -225,9 +222,6 @@ local function DMV_ApplyMagnifyCompat()
 	local DMV_FlashTicker = CreateFrame("Frame")
 	DMV_FlashTicker:Hide()
 	DMV_FlashTicker:SetScript("OnUpdate", function(self, elapsed)
-		-- Accept positional elapsed or the legacy arg1 global.
-		self = self or DMV_FlashTicker
-		elapsed = tonumber(elapsed) or tonumber(arg1) or 0
 		self.Elapsed = self.Elapsed + elapsed
 		if self.Elapsed > MAGNIFY_PLAYER_FLASH_INTERVAL then
 			self.Elapsed = 0
@@ -401,7 +395,6 @@ local function DMV_ApplyMagnifyCompat()
 	local lastH, lastV, lastZoom, lastScale
 	local markerElapsed, wasZoomed = 0, false
 	clipFrame:SetScript("OnUpdate", function(self, elapsed)
-		elapsed = tonumber(elapsed) or tonumber(arg1) or 0
 		if not DMV_ClickFrame or not DMV_ClickFrame:IsShown() or not DMV_Container then return end
 
 		local h, v = sf:GetHorizontalScroll(), sf:GetVerticalScroll()
@@ -632,6 +625,34 @@ local function DMV_ApplypfUICompat()
 
 	-- DMV's native World Map Size row has a modify predicate that disables it
 	-- whenever pfUI's map module owns the world map scale.
+
+	-- pfUI's map loader (PLAYER_ENTERING_WORLD) hooks WorldMapFrame OnShow
+	-- after DMV's hook, and its OnShow and "Switch to current zone" checkbox
+	-- call Blizzard's own SetMapToCurrentZone(), bypassing DMV's wrapper.
+	-- Inside an instance that resets the map to continent 0, so DMV hides its
+	-- overlay. Re-show it afterwards, but only where DMV has a map to show.
+	local function RestoreDungeonMap()
+		if not WorldMapFrame:IsShown() or DMV_ClickFrame and DMV_ClickFrame:IsShown() then return end
+		if not DMV_GetRealMapID() then return end
+		DMV_ShowRealMap()
+		if DMV_ClickFrame and DMV_ClickFrame:IsShown() then WorldMapZoomOutButton:Enable() end
+	end
+
+	-- The checkbox exists only once pfUI's loader has run (it bails out for
+	-- Cartographer/MetaMap), so it doubles as the "pfUI hooked OnShow" signal.
+	local installed
+	local function InstallRestore()
+		local btn = pfUI.map.autozoneswitch
+		if installed or not btn then return end
+		installed = true
+		DMV_HookScriptPost(WorldMapFrame, "OnShow", RestoreDungeonMap)
+		btn:HookScript("OnClick", function() if this:GetChecked() then RestoreDungeonMap() end end)
+	end
+
+	InstallRestore()
+	if not installed and pfUI.map.loader then
+		DMV_HookScriptPost(pfUI.map.loader, "OnEvent", InstallRestore)
+	end
 
 	if not pfUI.api or not pfUI.api.SkinDropDown then return end
 
