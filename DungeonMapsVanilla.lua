@@ -259,6 +259,12 @@ local function DMV_CreatePlayerArrow()
 			arrow.hovered = false
 			WorldMapTooltip:Hide()
 		end
+		-- The ping is anchored to the arrow but lives in another parent, so
+		-- it mirrors the arrow's visibility here instead of polling it.
+		if DMV_OnArrowVisibility then DMV_OnArrowVisibility(false) end
+	end)
+	arrow:SetScript("OnShow", function()
+		if DMV_OnArrowVisibility then DMV_OnArrowVisibility(true) end
 	end)
 
 	DMV_PlayerArrow = arrow
@@ -992,6 +998,74 @@ function DMV_UpdatePartyBlips()
 	end
 end
 
+-- Player ping
+local PING_OFFSET_X, PING_OFFSET_Y = -7, -9
+local PING_HOLD = 1
+DMV_Ping = { owned = false }
+local DMV_Ping = DMV_Ping
+local function DMV_NoOp() end
+
+local function DMV_ReleasePlayerPing()
+	local P, ping = DMV_Ping, WorldMapPing
+	if not P.owned or not ping then return end
+	P.owned = false
+	ping.Hide, ping.SetPoint, ping.ClearAllPoints, ping.SetAlpha = nil, nil, nil, nil
+	ping:Hide()
+	ping:SetAlpha(1)
+	ping.timer, ping.fadeOut, ping.fadeOutTimer = 0, nil, nil
+	if P.strata then ping:SetFrameStrata(P.strata) end
+	if P.level then ping:SetFrameLevel(P.level) end
+	ping:ClearAllPoints()
+	if P.point then ping:SetPoint(unpack(P.point)) end
+	P.point = nil
+end
+
+function DMV_OnArrowVisibility(shown)
+	local P, ping = DMV_Ping, WorldMapPing
+	if not P.owned or not ping then return end
+	if shown then ping:Show() else P.Hide(ping) end
+end
+
+function DMV_StartPlayerPing()
+	local ping, arrow = WorldMapPing, DMV_PlayerArrow
+	if not ping or not arrow or not DMV_Visible or DMV_PreviewMode then return end
+	local P = DMV_Ping
+	if not P.owned then
+		P.Hide, P.SetPoint, P.ClearAllPoints, P.SetAlpha =
+			ping.Hide, ping.SetPoint, ping.ClearAllPoints, ping.SetAlpha
+		P.strata, P.level = ping:GetFrameStrata(), ping:GetFrameLevel()
+		if ping:GetNumPoints() > 0 then P.point = { ping:GetPoint(1) } end
+		ping.Hide, ping.SetPoint, ping.ClearAllPoints, ping.SetAlpha = DMV_NoOp, DMV_NoOp, DMV_NoOp, DMV_NoOp
+		P.owned = true
+		P.ClearAllPoints(ping)
+		P.SetPoint(ping, "CENTER", arrow, "CENTER", PING_OFFSET_X, PING_OFFSET_Y)
+	end
+	ping:SetFrameStrata(arrow:GetFrameStrata())
+	ping:SetFrameLevel(arrow:GetFrameLevel() + 1)
+	P.timer = PING_HOLD
+	P.fadeTimer = nil
+	P.SetAlpha(ping, 1)
+	if arrow:IsVisible() then ping:Show() else P.Hide(ping) end
+end
+
+function DMV_UpdatePlayerPing(elapsed)
+	local P = DMV_Ping
+	if not P.owned then return end
+	if P.timer > 0 then
+		P.timer = P.timer - (elapsed or 0)
+		if P.timer <= 0 then P.fadeTimer = MINIMAPPING_FADE_TIMER or 0.5 end
+	elseif P.fadeTimer then
+		P.fadeTimer = P.fadeTimer - (elapsed or 0)
+		if P.fadeTimer <= 0 then DMV_ReleasePlayerPing(); return end
+		P.SetAlpha(WorldMapPing, P.fadeTimer / (MINIMAPPING_FADE_TIMER or 0.5))
+	end
+end
+
+if WorldMapFrame_PingPlayerPosition then
+	hooksecurefunc("WorldMapFrame_PingPlayerPosition", function()
+		if DMV_Visible and not DMV_PreviewMode then DMV_StartPlayerPing() end
+	end)
+end
 
 -- The refresh ticker has its own frame: the player arrow is hidden on other
 -- floors, and a hidden frame runs no OnUpdate.
@@ -1005,6 +1079,7 @@ local function DMV_StartArrowUpdates()
 		DMV_RefreshTicker:SetScript("OnUpdate", function(self, elapsed)
 			if DMV_Visible and DMV_CurrentDungeon and not DMV_PreviewMode then
 				DMV_UpdatePlayerArrow()
+				if DMV_Ping.owned then DMV_UpdatePlayerPing(elapsed) end
 				DMV_BlipElapsed = DMV_BlipElapsed + elapsed
 				if DMV_BlipElapsed >= BLIP_REFRESH then
 					DMV_BlipElapsed = 0
@@ -1037,6 +1112,7 @@ end
 local function DMV_StopArrowUpdates()
 	if DMV_RefreshTicker then DMV_RefreshTicker:Hide() end
 	DMV_HidePlayerArrow()
+	DMV_ReleasePlayerPing()
 	DMV_HideBlips()
 	DMV_ClearUnitHover()
 end
@@ -2504,10 +2580,13 @@ function DMV_ShowFrames()
 	if DMV_ClickFrame then DMV_ClickFrame:Show() end
 
 	-- Set visible and start arrow BEFORE anything that could error
+	local wasVisible = DMV_Visible
 	DMV_Visible = true
 	if not DMV_PreviewMode then
 		DMV_StartArrowUpdates()
 		DMV_UpdatePlayerArrow()
+		-- Ping the arrow when the dungeon map comes up, as the stock map does.
+		if not wasVisible then DMV_StartPlayerPing() end
 	end
 
 	DMV_UpdateFloorButtons()

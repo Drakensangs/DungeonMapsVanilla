@@ -455,6 +455,76 @@ local function DMV_ApplyNoMagnifyCompat()
 	end
 end
 
+-- ShaguTweaks Magnify
+-- Hides the world map's icons and labels while a dungeon map is shown.
+local function DMV_ApplyShaguMagnifyCompat()
+	if IsAddOnLoaded("Magnify") or not IsAddOnLoaded("ShaguTweaks") then return end
+
+	local hidden, saved, areaScript, areaShown = false, {}
+
+	local function Suppress()
+		if hidden or not (WorldMapButton and WorldMapButton.zoomViewport) then return end
+		hidden = true
+		local i = 1
+		local poi = getglobal("WorldMapFramePOI1")
+		while poi do
+			saved[poi] = { alpha = poi:GetAlpha(), mouse = poi:IsMouseEnabled() and true or false }
+			poi:SetAlpha(0)
+			poi:EnableMouse(false)
+			i = i + 1
+			poi = getglobal("WorldMapFramePOI" .. i)
+		end
+		local area = WorldMapFrameAreaFrame
+		if area then
+			areaScript = area:GetScript("OnUpdate")
+			area:SetScript("OnUpdate", nil)
+			areaShown = area:IsShown()
+			area:Hide()
+		end
+		-- The ping layer stays shown: DMV runs the ping on its arrow
+		-- (DMV_ApplyPingCompat).
+	end
+
+	local function Restore()
+		if not hidden then return end
+		hidden = false
+		for f, v in pairs(saved) do
+			f:SetAlpha(v.alpha)
+			f:EnableMouse(v.mouse)
+			saved[f] = nil
+		end
+		local area = WorldMapFrameAreaFrame
+		if area then
+			area:SetScript("OnUpdate", areaScript)
+			if areaShown then area:Show() end
+		end
+		areaScript, areaShown = nil, nil
+	end
+
+	local origArrow = ShowWorldMapArrowFrame
+	if origArrow then
+		ShowWorldMapArrowFrame = function(show)
+			if hidden then show = nil end
+			return origArrow(show)
+		end
+	end
+
+	local origShow = DMV_ShowFrames
+	DMV_ShowFrames = function(...)
+		local result = origShow(unpack(arg))
+		Suppress()
+		if hidden and origArrow then origArrow(nil) end
+		return result
+	end
+
+	local origHide = DMV_HideFrames
+	DMV_HideFrames = function(...)
+		local result = origHide(unpack(arg))
+		Restore()
+		return result
+	end
+end
+
 -- Coordinates
 -- DMV shows its own cursor and player coordinate frames (styled like
 -- Magnify's) while the dungeon map is displayed, following DMV's "Show
@@ -527,7 +597,7 @@ local function DMV_ApplyCoordCompat()
 
 	local origHide = DMV_HideFrames
 	DMV_HideFrames = function(...)
-		local result = origHide(...)
+		local result = origHide(unpack(arg))
 		Restore()
 		return result
 	end
@@ -545,16 +615,23 @@ local function DMV_ApplyShaguCoordCompat()
 		if show then coords:Show() player:Show() else coords:Hide() player:Hide() end
 	end
 
-	local origShow, origHide = DMV_ShowFrames, DMV_HideFrames
-	DMV_ShowFrames = function(...)
-		origShow(...)
+	local function Dock(f, point, x)
+		local view = WorldMapButton and WorldMapButton.zoomViewport
+		if not f or not view then return end
+		local _, relTo = f:GetPoint(1)
+		if relTo == view then return end
+		f:ClearAllPoints()
+		f:SetPoint(point, view, point, x, -24)
+	end
+
+	hooksecurefunc("DMV_ShowFrames", function()
 		SetShown(false)
-	end
-	DMV_HideFrames = function(...)
-		local result = origHide(...)
+		Dock(DMV_CoordsFrame, "BOTTOMLEFT", 10)
+		Dock(DMV_PlayerCoordsFrame, "BOTTOMRIGHT", -10)
+	end)
+	hooksecurefunc("DMV_HideFrames", function()
 		SetShown(true)
-		return result
-	end
+	end)
 end
 
 -- ModernMapMarkers
@@ -1019,6 +1096,54 @@ local function DMV_ApplyTopBarBlocker()
 	end
 end
 
+-- Player ping
+local function DMV_ApplyPingCompat()
+	if IsAddOnLoaded("Magnify") or not IsAddOnLoaded("ShaguTweaks") then return end
+	local ping = WorldMapPing
+	if not ping then return end
+
+	local guarded = {}
+	local layerAlpha = 1
+	local function GuardLayer(layer)
+		if guarded[layer] then return end
+		guarded[layer] = true
+		local realSetAlpha = layer.SetAlpha
+		layer.SetAlpha = function(self, a)
+			if DMV_Ping.owned and self == ping:GetParent() then a = layerAlpha end
+			realSetAlpha(self, a)
+		end
+	end
+
+	local function InsideViewport()
+		local view = WorldMapButton and WorldMapButton.zoomViewport
+		if not view then return true end
+		local pl, pb, pw, ph = ping:GetScaledRect()
+		local vl, vb, vw, vh = view:GetScaledRect()
+		if not pl or not vl then return false end
+		return pl >= vl and pl + pw <= vl + vw and pb >= vb and pb + ph <= vb + vh
+	end
+
+	-- force: set the alpha even if unchanged (the ping just started).
+	local function ShowLayer(force)
+		local layer = ping:GetParent()
+		if not layer or layer == WorldMapButton then return end
+		GuardLayer(layer)
+		local a = InsideViewport() and 1 or 0
+		if force or a ~= layerAlpha then
+			layerAlpha = a
+			layer:SetAlpha(a)
+		end
+		if not layer:IsShown() then layer:Show() end
+	end
+
+	hooksecurefunc("DMV_StartPlayerPing", function()
+		if DMV_Ping.owned then ShowLayer(true) end
+	end)
+	hooksecurefunc("DMV_UpdatePlayerPing", function()
+		if DMV_Ping.owned then ShowLayer(false) end
+	end)
+end
+
 -- Apply every compat layer once, on the first PLAYER_ENTERING_WORLD (all
 -- addons and saved variables are loaded by then). PLAYER_ENTERING_WORLD fires
 -- on every loading screen, and these functions wrap DMV functions and create
@@ -1030,6 +1155,8 @@ compatFrame:SetScript("OnEvent", function()
 	DMV_WINDOW_SCALE = DMV_GetWindowScale()
 	DMV_ApplyNoMagnifyCompat()
 	DMV_ApplyMagnifyCompat()
+	DMV_ApplyShaguMagnifyCompat()
+	DMV_ApplyPingCompat()
 	DMV_ApplyAtlasAutoSelectFix()
 	DMV_ScheduleAtlasPriming()
 	DMV_ApplyMMMCompat()
