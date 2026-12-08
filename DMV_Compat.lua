@@ -1,5 +1,7 @@
 -- DMV_Compat.lua
 
+DMV_ShieldIgnore = {}
+
 -- WorldMap Window fallback
 -- When ShaguTweaks's WorldMap Window module is not active, DMV applies a
 -- window mode transform so that Magnify compatibility works correctly.
@@ -391,6 +393,7 @@ local function DMV_ApplyMagnifyCompat()
 	-- move on their own, so they are checked every 0.1 s while zoomed in, and
 	-- once more when not zoomed in so all of them take the mouse again.
 	local clipFrame = CreateFrame("Frame", nil, WorldMapFrame)
+	DMV_ShieldIgnore[clipFrame] = true
 	clipFrame:Hide()
 	local lastH, lastV, lastZoom, lastScale
 	local markerElapsed, wasZoomed = 0, false
@@ -456,24 +459,15 @@ local function DMV_ApplyNoMagnifyCompat()
 end
 
 -- ShaguTweaks Magnify
--- Hides the world map's icons and labels while a dungeon map is shown.
+-- Hides the world map's area label and arrow while a dungeon map is shown.
 local function DMV_ApplyShaguMagnifyCompat()
 	if IsAddOnLoaded("Magnify") or not IsAddOnLoaded("ShaguTweaks") then return end
 
-	local hidden, saved, areaScript, areaShown = false, {}
+	local hidden, areaScript, areaShown = false
 
 	local function Suppress()
 		if hidden or not (WorldMapButton and WorldMapButton.zoomViewport) then return end
 		hidden = true
-		local i = 1
-		local poi = getglobal("WorldMapFramePOI1")
-		while poi do
-			saved[poi] = { alpha = poi:GetAlpha(), mouse = poi:IsMouseEnabled() and true or false }
-			poi:SetAlpha(0)
-			poi:EnableMouse(false)
-			i = i + 1
-			poi = getglobal("WorldMapFramePOI" .. i)
-		end
 		local area = WorldMapFrameAreaFrame
 		if area then
 			areaScript = area:GetScript("OnUpdate")
@@ -488,11 +482,6 @@ local function DMV_ApplyShaguMagnifyCompat()
 	local function Restore()
 		if not hidden then return end
 		hidden = false
-		for f, v in pairs(saved) do
-			f:SetAlpha(v.alpha)
-			f:EnableMouse(v.mouse)
-			saved[f] = nil
-		end
 		local area = WorldMapFrameAreaFrame
 		if area then
 			area:SetScript("OnUpdate", areaScript)
@@ -635,13 +624,8 @@ local function DMV_ApplyShaguCoordCompat()
 end
 
 -- ModernMapMarkers
--- MMM's filter and find dropdowns are only relevant on the world map.
--- Hide them while the dungeon map is visible and restore them on close.
--- DMV's window-mode transform shifts WorldMapFrame, so MMM's dropdown anchors
--- land in the wrong place. Reposition MMMFilterDropdown (TOPRIGHT of
--- WorldMapFrame) after restoring the map; MMMFindDropdown stays anchored to
--- MMMFilterDropdown:BOTTOMRIGHT as MMM intends.
--- MMMFilterDropdown anchor offsets (TOPRIGHT of WorldMapFrame).
+-- DMV's window-mode transform shifts WorldMapFrame, so MMM's dropdowns are
+-- re-anchored after the dungeon map closes.
 local DMV_MMM_FILTER_X = -9
 local DMV_MMM_FILTER_Y = -56
 
@@ -664,32 +648,7 @@ end
 
 local function DMV_ApplyMMMCompat()
 	if not IsAddOnLoaded("ModernMapMarkers") then return end
-
-	local filterHidden, findHidden = false, false
-
-	local origShow = DMV_ShowFrames
-	DMV_ShowFrames = function(...)
-		origShow(...)
-		if MMMFilterDropdown and MMMFilterDropdown:IsShown() then
-			filterHidden = true
-			MMMFilterDropdown:Hide()
-		end
-		if MMMFindDropdown and MMMFindDropdown:IsShown() then
-			findHidden = true
-			MMMFindDropdown:Hide()
-		end
-	end
-
-	local origHide = DMV_HideFrames
-	DMV_HideFrames = function(...)
-		origHide(...)
-		if filterHidden and MMMFilterDropdown then MMMFilterDropdown:Show() end
-		if findHidden and MMMFindDropdown then MMMFindDropdown:Show() end
-		filterHidden, findHidden = false, false
-		DMV_RepositionMMMDropdowns()
-	end
-
-	-- Reposition once now in case the player logs in outside a dungeon.
+	hooksecurefunc("DMV_HideFrames", DMV_RepositionMMMDropdowns)
 	DMV_RepositionMMMDropdowns()
 end
 
@@ -903,47 +862,8 @@ local function DMV_ApplyAtlasAutoSelectFix()
 end
 
 -- pfQuest
--- pfQuest pins are parented to WorldMapButton and keyed by zone. When DMV
--- swaps in a dungeon/raid map the zone resolves to nil but pfQuest's
--- WORLD_MAP_UPDATE handler only hides pins for continent view, not for
--- instance maps it can't resolve. The pins bleed into the dungeon overlay.
--- Fix: hide all pfMap worldmap pins on DMV open, restore on DMV close.
--- pfQuest's quest display dropdown ("All Quests", pfQuestMapDropdown) is a
--- child of WorldMapButton, so DMV's overlay normally covers it, but Magnify
--- moves it onto WorldMapFrame at FULLSCREEN_DIALOG, above the dungeon map.
--- It only applies to the world map, so it is hidden the same way, as is the
--- "Level Range" dropdown (pfQuestMapLevelDropdown), a child of WorldMapFrame.
 local function DMV_ApplypfQuestCompat()
 	if not pfMap or not pfMap.pins then return end
-
-	-- Only what DMV hid is restored (DMV_HideFrames also runs on every
-	-- loading screen and map change), so a route layer the player turned off
-	-- in pfQuest stays off, and a dropdown pfQuest did not create or show
-	-- stays hidden.
-	local pinsHidden, routeHidden = false, false
-	local dropdowns = { "pfQuestMapDropdown", "pfQuestMapLevelDropdown" }
-	local dropdownHidden = {}
-
-	local origShow = DMV_ShowFrames
-	DMV_ShowFrames = function(...)
-		for i = 1, table.getn(pfMap.pins) do
-			if pfMap.pins[i] then pfMap.pins[i]:Hide() end
-		end
-		pinsHidden = true
-		local layer = pfQuest and pfQuest.route and pfQuest.route.drawlayer
-		if layer and layer:IsShown() then
-			layer:Hide()
-			routeHidden = true
-		end
-		for _, name in ipairs(dropdowns) do
-			local dropdown = getglobal(name)
-			if dropdown and dropdown:IsShown() then
-				dropdown:Hide()
-				dropdownHidden[name] = true
-			end
-		end
-		return origShow(...)
-	end
 
 	-- pfQuest (map.lua) raises the stock world map player arrow, an unnamed
 	-- MinimapArrow Model child of WorldMapFrame, to frame level 255. On an
@@ -992,60 +912,6 @@ local function DMV_ApplypfQuestCompat()
 		return result
 	end
 
-	local origHide = DMV_HideFrames
-	DMV_HideFrames = function(...)
-		local result = origHide(...)
-		-- Re-show the route drawlayer so pfQuest's own WORLD_MAP_UPDATE handler
-		-- can take over. Without this, pfQuest never sees it as needing a restore.
-		if routeHidden then
-			routeHidden = false
-			local layer = pfQuest and pfQuest.route and pfQuest.route.drawlayer
-			if layer then layer:Show() end
-		end
-		-- pfQuest's OnShow scripts refresh the dropdowns' captions and layout.
-		for name in pairs(dropdownHidden) do
-			dropdownHidden[name] = nil
-			local dropdown = getglobal(name)
-			if dropdown then dropdown:Show() end
-		end
-		if pinsHidden then
-			pinsHidden = false
-			if pfMap.UpdateNodes then pfMap:UpdateNodes() end
-		end
-		return result
-	end
-end
-
--- Questie
--- Call Questie:Toggle() to disable Questie while the dungeon overlay is shown
--- and re-enable it when the overlay is hidden. Toggle() clears all notes and
--- sets IsQuestieActive = false, which stops DRAW_NOTES from placing any icons.
--- Questie is only switched back on if DMV switched it off, so a player who
--- disabled Questie keeps it disabled (DMV_HideFrames also runs on every
--- loading screen).
-local function DMV_ApplyQuestieCompat()
-	if not IsAddOnLoaded("!Questie") then return end
-
-	local disabledByDMV = false
-
-	local origShow = DMV_ShowFrames
-	DMV_ShowFrames = function(...)
-		if IsQuestieActive then
-			Questie:Toggle()
-			disabledByDMV = true
-		end
-		return origShow(...)
-	end
-
-	local origHide = DMV_HideFrames
-	DMV_HideFrames = function(...)
-		local result = origHide(...)
-		if disabledByDMV then
-			disabledByDMV = false
-			if not IsQuestieActive then Questie:Toggle() end
-		end
-		return result
-	end
 end
 
 -- Top bar mouse blocker
@@ -1144,6 +1010,158 @@ local function DMV_ApplyPingCompat()
 	end)
 end
 
+-- Map shield
+-- While a dungeon map is shown, everything other addons put on the world map
+-- (pins, route lines, dropdowns, buttons) is made invisible and click-through,
+-- and their tooltips over the map are blocked. Everything comes back when the
+-- dungeon map closes. This works for addons DMV does not know about.
+local SHIELD_INTERVAL = 0.25
+
+local function DMV_ApplyMapShield()
+	if not WorldMapFrame then return end
+	local saved, tooltips = {}, {}
+	local active = false
+
+	local function Contains(f, child)
+		while child do
+			if child == f then return true end
+			child = child:GetParent()
+		end
+	end
+
+	-- DMV's frames, Blizzard's map frames (other than the map's points of
+	-- interest) and pfUI's skin and map buttons are never touched.
+	local function Protected(f)
+		if DMV_ShieldIgnore[f] then return true end
+		local name = f:GetName()
+		if name then
+			if string.find(name, "^DMV_") or string.find(name, "^DropDownList") or string.find(name, "^pfUI") then return true end
+			if string.find(name, "^WorldMap") and not string.find(name, "^WorldMapFramePOI") then return true end
+		end
+		return Contains(f, DMV_Container) or Contains(f, WorldMapPing)
+	end
+
+	-- Buttons inside a shielded frame (a dropdown's arrow, a pin's icon)
+	-- also stop taking the mouse.
+	local function MuteMouse(f)
+		local kids = { f:GetChildren() }
+		for i = 1, table.getn(kids) do
+			local k = kids[i]
+			if not saved[k] then saved[k] = { mouse = k:IsMouseEnabled() and true or false } end
+			k:EnableMouse(false)
+			MuteMouse(k)
+		end
+	end
+
+	local function Suppress(f)
+		local s = saved[f]
+		if not s then
+			s = { alpha = f:GetAlpha(), mouse = f:IsMouseEnabled() and true or false }
+			saved[f] = s
+		elseif not s.alpha then
+			return
+		end
+		if f:GetAlpha() ~= 0 then f:SetAlpha(0) end
+		if f:IsMouseEnabled() then f:EnableMouse(false) end
+		local n = f:GetNumChildren()
+		if n ~= s.kids then
+			s.kids = n
+			MuteMouse(f)
+		end
+	end
+
+	-- Frames below the map window's own level are skins and backdrops.
+	local function Scan(parent)
+		local level = parent == WorldMapFrame and WorldMapFrame:GetFrameLevel()
+		local kids = { parent:GetChildren() }
+		for i = 1, table.getn(kids) do
+			local f = kids[i]
+			if not saved[f] and not Protected(f) and not (level and f:GetFrameLevel() < level) then
+				Suppress(f)
+			end
+		end
+	end
+
+	local function Refresh()
+		local parents = { WorldMapButton, WorldMapDetailFrame, WorldMapFrame }
+		for i = 1, 3 do
+			local p = parents[i]
+			if p then Scan(p) end
+		end
+		for f, s in pairs(saved) do
+			if s.alpha then Suppress(f) end
+		end
+	end
+
+	-- A tooltip is blocked when it belongs to a shielded frame, or when it is
+	-- shown over the map for the map itself (addons that track the cursor).
+	local function Blocked(owner)
+		local f = owner
+		while f do
+			if saved[f] then return true end
+			f = f:GetParent()
+		end
+		if owner and owner ~= WorldMapFrame and owner ~= WorldMapButton and owner ~= WorldMapDetailFrame
+			and owner ~= UIParent and owner ~= WorldFrame then
+			return false
+		end
+		local view = WorldMapFrameScrollFrame or WorldMapButton
+		return view and MouseIsOver(view)
+	end
+
+	local function GuardTooltip()
+		if active and this:IsShown() and Blocked(this:GetOwner()) then this:Hide() end
+	end
+
+	-- Tooltips are looked up when the dungeon map opens, so ones created by
+	-- addons later on are covered too.
+	local function HookTooltips()
+		local f = EnumerateFrames()
+		while f do
+			if not tooltips[f] and f:IsObjectType("GameTooltip") and f.GetOwner then
+				tooltips[f] = true
+				DMV_HookScriptPost(f, "OnShow", GuardTooltip)
+			end
+			f = EnumerateFrames(f)
+		end
+	end
+
+	local ticker = CreateFrame("Frame", nil, WorldMapFrame)
+	DMV_ShieldIgnore[ticker] = true
+	ticker:Hide()
+	local elapsedTotal = 0
+	ticker:SetScript("OnUpdate", function(self, elapsed)
+		elapsedTotal = elapsedTotal + (elapsed or arg1 or 0)
+		if elapsedTotal < SHIELD_INTERVAL then return end
+		elapsedTotal = 0
+		Refresh()
+		for t in pairs(tooltips) do
+			if t:IsShown() and Blocked(t:GetOwner()) then t:Hide() end
+		end
+	end)
+
+	hooksecurefunc("DMV_ShowFrames", function()
+		if not (DMV_ClickFrame and DMV_ClickFrame:IsShown()) then return end
+		if not active then
+			active = true
+			HookTooltips()
+		end
+		Refresh()
+		ticker:Show()
+	end)
+
+	hooksecurefunc("DMV_HideFrames", function()
+		if not active then return end
+		active = false
+		ticker:Hide()
+		for f, s in pairs(saved) do
+			if s.alpha then f:SetAlpha(s.alpha) end
+			f:EnableMouse(s.mouse)
+			saved[f] = nil
+		end
+	end)
+end
+
 -- Apply every compat layer once, on the first PLAYER_ENTERING_WORLD (all
 -- addons and saved variables are loaded by then). PLAYER_ENTERING_WORLD fires
 -- on every loading screen, and these functions wrap DMV functions and create
@@ -1164,6 +1182,6 @@ compatFrame:SetScript("OnEvent", function()
 	DMV_ApplyCoordCompat()
 	DMV_ApplyShaguCoordCompat()
 	DMV_ApplypfQuestCompat()
-	DMV_ApplyQuestieCompat()
 	DMV_ApplyTopBarBlocker()
+	DMV_ApplyMapShield()
 end)

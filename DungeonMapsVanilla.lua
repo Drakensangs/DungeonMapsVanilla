@@ -1177,41 +1177,11 @@ function DMV_CreateFrames()
 						DMV_SetTextures(realDungeon, floor)
 					end
 				else
-					-- Determine if real instance is a raid (entry[3] is true for raids) and sync browse mode
-					local entry = DMV_DungeonByMapID[instanceMapID]
-					local isRaid = entry and entry[3] or false
-					DMV_InstanceBrowseMode = isRaid and "raid" or "dungeon"
-
-					local list = DMV_BuildInstanceList(isRaid)
-					DMV_InstanceZoneID = nil
-					for i, item in ipairs(list) do
-						if item.mapID == instanceMapID then
-							DMV_InstanceZoneID = i
-							break
-						end
-					end
-
 					DMV_SetTextures(realDungeon, floor)
 					if WorldMapFrame:IsVisible() then
 						DMV_ShowFrames()
 					end
-
-					-- Explicitly fix the Continent dropdown text/selection to match Dungeons or Raids
-					local continentDD = GetContinentDropdown()
-					if continentDD and WorldMapContinentsDropDown_Initialize then
-						UIDropDownMenu_Initialize(continentDD, WorldMapContinentsDropDown_Initialize)
-						local continents = { GetMapContinents() }
-						local targetID = isRaid and (#continents + 2) or (#continents + 1)
-						UIDropDownMenu_SetSelectedID(continentDD, targetID)
-						UIDropDownMenu_SetText(isRaid and L["Raids"] or L["Dungeons"], continentDD)
-					end
-
-					-- Explicitly restore the Zone dropdown text and selection to the real instance
-					local zoneDD = GetZoneDropdown()
-					if zoneDD and DMV_InstanceZoneID then
-						UIDropDownMenu_Initialize(zoneDD, WorldMapZoneDropDown_Initialize)
-						DMV_ApplyInstanceZoneText(zoneDD, list)
-					end
+					DMV_SyncInstanceDropdowns(instanceMapID)
 				end
 			else
 				-- Otherwise, leave the overlay and return to the normal map.
@@ -1422,13 +1392,46 @@ function DMV_CreateFrames()
 	end)
 end
 
+-- Point both dropdowns at the player's real instance (Dungeons/Raids and its name).
+function DMV_SyncInstanceDropdowns(instanceMapID)
+	local entry = DMV_DungeonByMapID[instanceMapID]
+	if not entry then return end
+	local isRaid = entry[3] and true or false
+	DMV_InstanceBrowseMode = isRaid and "raid" or "dungeon"
+	local list = DMV_BuildInstanceList(isRaid)
+	DMV_InstanceZoneID = nil
+	for i, item in ipairs(list) do
+		if item.mapID == instanceMapID then
+			DMV_InstanceZoneID = i
+			break
+		end
+	end
+
+	local continentDD = GetContinentDropdown()
+	if continentDD and WorldMapContinentsDropDown_Initialize then
+		UIDropDownMenu_Initialize(continentDD, WorldMapContinentsDropDown_Initialize)
+		local numContinents = table.getn({ GetMapContinents() })
+		UIDropDownMenu_SetSelectedID(continentDD, numContinents + (isRaid and 2 or 1))
+		UIDropDownMenu_SetText(isRaid and L["Raids"] or L["Dungeons"], continentDD)
+	end
+
+	local zoneDD = GetZoneDropdown()
+	if zoneDD and DMV_InstanceZoneID then
+		UIDropDownMenu_Initialize(zoneDD, WorldMapZoneDropDown_Initialize)
+		DMV_ApplyInstanceZoneText(zoneDD, list)
+	end
+end
+
 -- Put the world map back on the player's current zone and the continent and
 -- zone dropdowns back to it (used after browse state has been cleared).
 function DMV_ResetMapToCurrentZone()
 	if SetMapToCurrentZone then
 		SetMapToCurrentZone()
 	end
+	DMV_ResetZoneDropdowns()
+end
 
+function DMV_ResetZoneDropdowns()
 	-- Reset Continent dropdown to the player's current continent
 	local continentDD = GetContinentDropdown()
 	if continentDD and WorldMapContinentsDropDown_Initialize then
@@ -2799,13 +2802,9 @@ function DMV_ApplyRealFloorChange(toFloor)
 			end
 			return
 		end
-		SetMapToCurrentZone()
-		local zoneDD = WorldMapZoneDropDown or WorldMapZoneDropdown
-		if zoneDD then
-			UIDropDownMenu_Initialize(zoneDD, WorldMapZoneDropDown_Initialize)
-		end
 		DMV_SetTextures(realDungeon, toFloor)
 		if WorldMapFrame:IsVisible() then DMV_ShowFrames() end
+		DMV_SyncInstanceDropdowns(mapID)
 		return
 	end
 	DMV_SetTextures(realDungeon, toFloor)
@@ -4431,7 +4430,16 @@ EventFrame:SetScript("OnEvent", function(self, event, arg1, arg2)
 					DMV_QueueEntranceZoneText()
 				end
 			elseif GetCurrentMapContinent() ~= -1 or (GetCurrentMapZone() or 0) > 0 then
+				local wasPreview = DMV_PreviewMode
 				DMV_HideFrames()
+				-- The map followed the player to a new zone: end browsing there too.
+				if wasPreview then
+					local instanceType = DMV_GetInstanceCached()
+					if instanceType ~= "party" and instanceType ~= "raid" then
+						DMV_ClearBrowseState()
+						DMV_ResetZoneDropdowns()
+					end
+				end
 			end
 		end
 	elseif event == "CREATURE_DATA_LOAD_RESULT" then
