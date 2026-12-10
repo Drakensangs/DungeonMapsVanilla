@@ -2,37 +2,37 @@
 
 local L = DMV_L
 
--- Each entry: { folderName, displayName[, isRaid=true] }
+-- Each entry: { folderName, areaID or displayName[, isRaid=true] }
 -- folderName  : folder containing the map's textures
--- displayName : shown in the world map zone dropdown
+-- areaID/displayName : area ID or name shown in the world map zone dropdown
 -- isRaid	   : true for raids, absent for dungeons
 DMV_DungeonByMapID = {
-	[389] = { "Ragefire",			  L["Ragefire Chasm"]			  },
-	[43]  = { "WailingCaverns",		  L["Wailing Caverns"]			  },
-	[36]  = { "TheDeadmines",		  L["The Deadmines"]			  },
-	[33]  = { "ShadowfangKeep",		  L["Shadowfang Keep"]			  },
-	[48]  = { "BlackfathomDeeps",	  L["Blackfathom Deeps"]		  },
-	[34]  = { "TheStockade",		  L["The Stockade"]				  },
-	[90]  = { "Gnomeregan",			  L["Gnomeregan"]				  },
-	[47]  = { "RazorfenKraul",		  L["Razorfen Kraul"]			  },
-	[189] = { "ScarletMonastery",	  L["Scarlet Monastery"]		  },
-	[129] = { "RazorfenDowns",		  L["Razorfen Downs"]			  },
-	[70]  = { "Uldaman",			  L["Uldaman"]					  },
-	[209] = { "ZulFarrak",			  L["Zul'Farrak"]				  },
-	[349] = { "Maraudon",			  L["Maraudon"]					  },
-	[109] = { "TheTempleofAtalhakkar",L["The Temple of Atal'Hakkar"]  },
-	[230] = { "BlackrockDepths",	  L["Blackrock Depths"]			  },
-	[229] = { "BlackrockSpire",		  L["Blackrock Spire"]			  },
-	[429] = { "Diremaul",			  L["Dire Maul"]				  },
-	[329] = { "Stratholme",			  L["Stratholme"]				  },
-	[289] = { "Scholomance",		  L["Scholomance"]				  },
-	[409] = { "MoltenCore",			  L["Molten Core"],			 true },
-	[249] = { "OnyxiasLair",		  L["Onyxia's Lair"],		 true },
-	[469] = { "BlackwingLair",		  L["Blackwing Lair"],		 true },
-	[309] = { "ZulGurub",			  L["Zul'Gurub"],			 true },
-	[509] = { "RuinsofAhnQiraj",	  L["Ruins of Ahn'Qiraj"],	 true },
-	[531] = { "AhnQiraj",			  L["Temple of Ahn'Qiraj"],	 true },
-	[533] = { "Naxxramas",			  L["Naxxramas"],			 true },
+	[389] = { "Ragefire",			  2437 },
+	[43]  = { "WailingCaverns",		  718 },
+	[36]  = { "TheDeadmines",		  1581 },
+	[33]  = { "ShadowfangKeep",		  209 },
+	[48]  = { "BlackfathomDeeps",	  719 },
+	[34]  = { "TheStockade",		  717 },
+	[90]  = { "Gnomeregan",			  721 },
+	[47]  = { "RazorfenKraul",		  491 },
+	[189] = { "ScarletMonastery",	  796 },
+	[129] = { "RazorfenDowns",		  722 },
+	[70]  = { "Uldaman",			  1337 },
+	[209] = { "ZulFarrak",			  1176 },
+	[349] = { "Maraudon",			  2100 },
+	[109] = { "TheTempleofAtalhakkar",1477 },
+	[230] = { "BlackrockDepths",	  1584 },
+	[229] = { "BlackrockSpire",		  1583 },
+	[429] = { "Diremaul",			  2557 },
+	[329] = { "Stratholme",			  2017 },
+	[289] = { "Scholomance",		  2057 },
+	[409] = { "MoltenCore",			  2717, true },
+	[249] = { "OnyxiasLair",		  2159, true },
+	[469] = { "BlackwingLair",		  2677, true },
+	[309] = { "ZulGurub",			  1977, true },
+	[509] = { "RuinsofAhnQiraj",	  3429, true },
+	[531] = { "AhnQiraj", L["Temple of Ahn'Qiraj"], true },
+	[533] = { "Naxxramas",			  3456, true },
 }
 
 -- Floors
@@ -57,12 +57,12 @@ DMV_DungeonFloors = {
 
 -- Floor names
 DMV_FloorNames = {
-	["TheDeadmines"]	 = { L["Deadmines"], L["Ironclad Cove"] },
+	["TheDeadmines"]	 = { L["Deadmines"], 1582 },
 	["ShadowfangKeep"]	 = { L["The Courtyard"], L["Dining Hall"], L["The Vacant Den"], L["Lower Observatory"], L["Upper Observatory"], L["Lord Godfrey's Chamber"], L["The Wall Walk"] },
 	["BlackfathomDeeps"] = { L["The Pool of Ask'Ar"], L["Moonshrine Sanctum"], L["The Forgotten Pool"] },
 	["Gnomeregan"]		 = { L["The Hall of Gears"], L["The Dormitory"], L["Launch Bay"], L["Tinkers' Court"] },
 	["Uldaman"]			 = { L["Hall of the Keepers"], L["Khaz'Goroth's Seat"] },
-	["TheTempleofAtalhakkar"] = { L["The Temple of Atal'Hakkar"], L["Great Hall"], L["The Pit of Refuse"] },
+	["TheTempleofAtalhakkar"] = { 1477, L["Great Hall"], L["The Pit of Refuse"] },
 	["Maraudon"]		 = { L["Caverns of Maraudon"], L["Zaetar's Grave"] },
 	["BlackrockDepths"]  = { L["Detention Block"], L["Shadowforge City"] },
 	["BlackrockSpire"]	 = { L["Tazz'Alaor"], L["Skitterweb Tunnels"], L["Hordemar City"], L["Hall of Blackhand"], L["Dragonspire Hall"], L["The Rookery"], L["Blackrock Stadium"] },
@@ -1038,24 +1038,24 @@ DMV_FloorMapRects = {
 -- Blackrock Mountain). Entrances are stored separately from DMV_DungeonByMapID,
 -- so their zone IDs never collide with dungeon/raid instance map IDs.
 
--- Each entry: { folderName, displayName[, worldMapID] }
+-- Each entry: { folderName, areaID or displayName[, worldMapID] }
 -- folderName  : folder containing the map's textures (under Maps\)
--- displayName : shown in the zone dropdown label while on the entrance map
+-- areaID/displayName : area ID or name shown on the entrance map
 -- worldMapID  : optional Map.dbc continent ID (0 = Eastern Kingdoms,
---               1 = Kalimdor). Omit to allow on any open-world map.
+--				 1 = Kalimdor). Omit to allow on any open-world map.
 DMV_EntranceByMapID = {
-	[25]   = { "BlackrockMountainEntrance", 	L["Blackrock Mountain"], 		0 },
-	[718]  = { "WailingCavernsEntrance",		L["Wailing Caverns"], 			1 },
-	[719]  = { "BlackfathomDeepsEntrance",		L["Blackfathom Deeps"], 		1 },
-	[721]  = { "GnomereganEntrance",			L["Gnomeregan"], 				0 },
-	[722]  = { "RazorfenDownsEntrance",			L["Razorfen Downs"], 			1 },
-	[796]  = { "ScarletMonasteryEntrance",		L["Scarlet Monastery"],			0 },
-	[1337] = { "UldamanEntrance",				L["Uldaman"],					0 },
-	[1477] = { "TheTempleofAtalhakkarEntrance", L["The Temple of Atal'Hakkar"], 0 },
-	[1581] = { "DeadminesEntrance", 			L["The Deadmines"], 			0 },
-	[2100] = { "MaraudonEntrance", 				L["Maraudon"], 					1 },
-	[2557] = { "DiremaulEntrance",				L["Dire Maul"], 				1 },
-	[3478] = { "AhnQirajEntrance",				L["Ahn'Qiraj"], 				1 },
+	[25]   = { "BlackrockMountainEntrance", 	25,		0 },
+	[718]  = { "WailingCavernsEntrance",		718,	1 },
+	[719]  = { "BlackfathomDeepsEntrance",		719,	1 },
+	[721]  = { "GnomereganEntrance",			721,	0 },
+	[722]  = { "RazorfenDownsEntrance",			722,	1 },
+	[796]  = { "ScarletMonasteryEntrance",		796,	0 },
+	[1337] = { "UldamanEntrance",				1337,	0 },
+	[1477] = { "TheTempleofAtalhakkarEntrance", 1477,	0 },
+	[1581] = { "DeadminesEntrance", 			1581, 	0 },
+	[2100] = { "MaraudonEntrance", 				2100, 	1 },
+	[2557] = { "DiremaulEntrance",				2557, 	1 },
+	[3478] = { "AhnQirajEntrance",				3428, 	1 },
 }
 
 -- Floors (same format as DMV_DungeonFloors; omit for single-floor entrances)
@@ -1068,10 +1068,10 @@ DMV_EntranceFloors = {
 
 -- Floor names (same format as DMV_FloorNames)
 DMV_EntranceFloorNames = {
-	["BlackrockMountainEntrance"]	  = { L["Blackrock Spire"], L["Blackrock Caverns"], L["Blackrock Depths"] },
-	["RazorfenDownsEntrance"] 		  = { L["Razorfen Downs Entrance"], L["Razorfen Downs"] },
+	["BlackrockMountainEntrance"]	  = { 1583, L["Blackrock Caverns"], 1584 },
+	["RazorfenDownsEntrance"] 		  = { L["Razorfen Downs Entrance"], 722 },
 	["MaraudonEntrance"] 			  = { L["Foulspore Cavern"], L["The Wicked Grotto"] },
-	["TheTempleofAtalhakkarEntrance"] = { L["Sunken Temple Entrance"], L["Sunken Temple"] },
+	["TheTempleofAtalhakkarEntrance"] = { L["Sunken Temple Entrance"], 1417 },
 }
 
 -- Rules for entering, moving between the floors of and leaving an entrance
@@ -1079,39 +1079,39 @@ DMV_EntranceFloorNames = {
 -- (x/y/z + xDir/yDir/zDir, xMin..zMax bounds), plus these fields:
 --
 --   fromMap = areaID   Enter from that zone (AreaTable ID or a table of IDs;
---                      toFloor defaults to 1). With coordinates, the entrance's
---                      own area also counts when the client switches to it
---                      before the gate. Without coordinates, it fires on a
---                      zone change from fromMap into the entrance.
---   toMap = areaID     Leave the map and show that zone on the world map,
---                      even while the client still reports the entrance area.
---   fromFloor/toFloor  Change floors on the map, as in DMV_FloorTransitions
---                      (no fromFloor = any floor).
---   toMap alone        World map fallback, e.g.
---                      { toMap=40, subzone="Defias Hideout", zMin=43, zMax=46 }
---                      (no floor, fromMap, fromInstance, onArrival or x/y/z
---                      fields). Only used off the entrance map: where no zone
---                      map covers the player, the world map shows toMap
---                      instead of the continent. Kept until the subzone changes.
---   fromInstance = id  Leaving that instance (Map.dbc ID or a table of IDs).
---                      Enters toFloor only if its floor rect (and any bounds)
---                      hold the landing spot.
---                      With toMap: an exit that lands off the map, e.g.
---                      { fromInstance=36, toMap=40, zMin=90, zMax=98 }.
---   onArrival = true   Only checked on login/reload without a snapshot, after
---                      a summon and after a teleport, never while walking.
---                      Use bounds (or Dir="eq"): there is no crossing to detect.
---                      With toMap: arriving off the map shows that zone.
+--						toFloor defaults to 1). With coordinates, the entrance's
+--						own area also counts when the client switches to it
+--						before the gate. Without coordinates, it fires on a
+--						zone change from fromMap into the entrance.
+--   toMap = areaID		Leave the map and show that zone on the world map,
+--						even while the client still reports the entrance area.
+--   fromFloor/toFloor	Change floors on the map, as in DMV_FloorTransitions
+--						(no fromFloor = any floor).
+--   toMap alone		World map fallback, e.g.
+--						{ toMap=40, subzone="Defias Hideout", zMin=43, zMax=46 }
+--						(no floor, fromMap, fromInstance, onArrival or x/y/z
+--						fields). Only used off the entrance map: where no zone
+--						map covers the player, the world map shows toMap
+--						instead of the continent. Kept until the subzone changes.
+--   fromInstance = id	Leaving that instance (Map.dbc ID or a table of IDs).
+--						Enters toFloor only if its floor rect (and any bounds)
+--						hold the landing spot.
+--						With toMap: an exit that lands off the map, e.g.
+--						{ fromInstance=36, toMap=40, zMin=90, zMax=98 }.
+--   onArrival = true	Only checked on login/reload without a snapshot, after
+--						a summon and after a teleport, never while walking.
+--						Use bounds (or Dir="eq"): there is no crossing to detect.
+--						With toMap: arriving off the map shows that zone.
 --
 -- Optional conditions (Vanilla area IDs and subzone names often spill onto
 -- the zones around them):
---   areaID         AreaTable zone ID (or table) from C_Map.GetBestMapForUnit
---   subzone        subzone/zone name or AreaTable ID (or table of either)
+--   areaID			AreaTable zone ID (or table) from C_Map.GetBestMapForUnit
+--   subzone		subzone/zone name or AreaTable ID (or table of either)
 --   areaIDMode, subzoneMode
---                  "condition" (default with coordinates, fromInstance or
---                  onArrival) or "trigger" (default when used alone)
---   notAreaID      AreaTable ID (or table) that must NOT match
---   notSubzone     subzone/zone name or ID (or table) that must NOT match
+--					"condition" (default with coordinates, fromInstance or
+--					onArrival) or "trigger" (default when used alone)
+--   notAreaID		AreaTable ID (or table) that must NOT match
+--   notSubzone		subzone/zone name or ID (or table) that must NOT match
 --
 -- Examples:
 --   { fromMap=51, toFloor=1, x=-7377, xDir="lt", yMin=-1140, yMax=-1075 },
@@ -1260,3 +1260,16 @@ DMV_EntranceFloorMapRects = {
 		[2] = { locLeft=3165.01,	locRight=2604.99,	 locTop=-1092.32666, locBottom=-1465.67334 },
 	},
 }
+
+-- Area IDs in the tables above become the game's own localized names.
+local function ResolveAreaNames(entries, first, last)
+	for _, entry in pairs(entries) do
+		for i = first, last or table.getn(entry) do
+			if type(entry[i]) == "number" then entry[i] = C_Map.GetAreaInfo(entry[i]) end
+		end
+	end
+end
+ResolveAreaNames(DMV_DungeonByMapID, 2, 2)
+ResolveAreaNames(DMV_EntranceByMapID, 2, 2)
+ResolveAreaNames(DMV_FloorNames, 1)
+ResolveAreaNames(DMV_EntranceFloorNames, 1)

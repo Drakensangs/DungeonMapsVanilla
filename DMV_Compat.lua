@@ -465,6 +465,16 @@ local function DMV_ApplyShaguMagnifyCompat()
 
 	local hidden, areaScript, areaShown = false
 
+	-- The stock map can show the area label again on the first open in an
+	-- instance, revealing continent names on hover. Keep it hidden.
+	if WorldMapFrameAreaFrame then
+		DMV_HookScriptPost(WorldMapFrameAreaFrame, "OnShow", function()
+			if not hidden then return end
+			areaShown = true
+			this:Hide()
+		end)
+	end
+
 	local function Suppress()
 		if hidden or not (WorldMapButton and WorldMapButton.zoomViewport) then return end
 		hidden = true
@@ -964,7 +974,14 @@ end
 
 -- Player ping
 local function DMV_ApplyPingCompat()
-	if IsAddOnLoaded("Magnify") or not IsAddOnLoaded("ShaguTweaks") then return end
+	if not IsAddOnLoaded("ShaguTweaks") then return end
+	-- ShaguTweaks "World Map Disable Yellow Pulse": no ping on DMV's arrow.
+	local T, config = ShaguTweaks and ShaguTweaks.T, ShaguTweaks_config
+	if T and config and config[T["World Map Disable Yellow Pulse"]] == 1 then
+		DMV_StartPlayerPing = function() end
+		return
+	end
+	if IsAddOnLoaded("Magnify") then return end
 	local ping = WorldMapPing
 	if not ping then return end
 
