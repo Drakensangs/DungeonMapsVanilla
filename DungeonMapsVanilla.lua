@@ -928,7 +928,7 @@ function DMV_UpdatePartyBlips()
 		end
 		local mapX, mapY
 		if posY and posX and (not shouldShow
-				or shouldShow(name, syncMapID, DMV_CurrentFloor, DMV_ActualFloor, remoteOnly)) then
+				or shouldShow(name, syncMapID, DMV_CurrentFloor, DMV_ActualFloor, remoteOnly, posMap)) then
 			mapX = (rect.locLeft - posY) / width  * 100
 			mapY = (rect.locTop  - posX) / height * 100
 			if mapX < 0 or mapX > 100 or mapY < 0 or mapY > 100 then mapX = nil end

@@ -260,11 +260,7 @@ function DMV_FS_OnAddonMessage(prefix, msg, channel, sender)
 		floor = tonumber(floor)
 		if not map or not floor then return end
 		if map == 0 or floor == 0 then
-			-- Explicit off-map state, not "unknown floor". Keeping this report is
-			-- essential on entrance maps: the member's native open-world position
-			-- can still project onto the entrance artwork after they walk into a
-			-- normal zone. Do not expire it back into the legacy fallback; only a
-			-- later valid state or leaving the group clears it.
+			-- Keep exit reports for entrance maps, where nearby world positions overlap.
 			local e = FS.remote[sender]
 			if not e then e = {}; FS.remote[sender] = e end
 			e.map, e.floor, e.t = 0, 0, Now()
@@ -286,8 +282,7 @@ function DMV_FS_GetSyncedFloor(name, mapID)
 	return e.floor
 end
 
--- Has this member explicitly reported leaving every DMV map? Unlike a timed-
--- out floor report, this remains authoritative until a new valid state arrives.
+-- Has this member explicitly reported leaving every DMV map?
 function DMV_FS_IsUnitOffMap(name)
 	local e = name and FS.remote[name]
 	return e ~= nil and e.map == 0
@@ -310,10 +305,12 @@ end
 
 -- Should a blip for the member `name` be drawn on `viewedFloor`?
 -- remoteOnly: the position came from the member's broadcast, not the client.
-function DMV_FS_ShouldShowUnit(name, mapID, viewedFloor, actualFloor, remoteOnly)
-	-- A DMV user who reported an exit must never fall through to the legacy
-	-- native-position display, even while those coordinates overlap this map.
-	if DMV_FS_IsUnitOffMap(name) then return false end
+function DMV_FS_ShouldShowUnit(name, mapID, viewedFloor, actualFloor, remoteOnly, nativeMapID)
+	if DMV_FS_IsUnitOffMap(name) then
+		-- A matching native dungeon map proves re-entry; entrance coordinates do not.
+		if remoteOnly or type(mapID) ~= "number" or nativeMapID ~= mapID then return false end
+		FS.remote[name] = nil
+	end
 	local f
 	if remoteOnly then
 		f = DMV_FS_GetSyncedFloor(name, mapID)

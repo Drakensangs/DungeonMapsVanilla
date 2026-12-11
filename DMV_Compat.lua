@@ -672,16 +672,21 @@ local function DMV_ApplypfUICompat()
 	-- DMV's native World Map Size row has a modify predicate that disables it
 	-- whenever pfUI's map module owns the world map scale.
 
-	-- pfUI's map loader (PLAYER_ENTERING_WORLD) hooks WorldMapFrame OnShow
-	-- after DMV's hook, and its OnShow and "Switch to current zone" checkbox
-	-- call Blizzard's own SetMapToCurrentZone(), bypassing DMV's wrapper.
-	-- Inside an instance that resets the map to continent 0, so DMV hides its
-	-- overlay. Re-show it afterwards, but only where DMV has a map to show.
-	local function RestoreDungeonMap()
+	-- pfUI bypasses DMV when opening the map or switching to the current zone.
+	local function RestoreMap()
 		if not WorldMapFrame:IsShown() or DMV_ClickFrame and DMV_ClickFrame:IsShown() then return end
-		if not DMV_GetRealMapID() then return end
-		DMV_ShowRealMap()
-		if DMV_ClickFrame and DMV_ClickFrame:IsShown() then WorldMapZoomOutButton:Enable() end
+		if DMV_GetRealMapID() then
+			DMV_ShowRealMap()
+			if DMV_ClickFrame and DMV_ClickFrame:IsShown() then WorldMapZoomOutButton:Enable() end
+		elseif not DMV_Visible and not DMV_PreviewMode and not DMV_InstanceBrowseMode
+		   and GetCurrentMapZone() == 0 then
+			local watch = DMV_EntWatch
+			local target = watch and watch.exitTargetMap
+			if not target or C_Map.GetBestMapForUnit("player") ~= watch.exitTargetArea then
+				target = DMV_GetWorldFallbackTarget()
+			end
+			if target then DMV_SetWorldMapByAreaID(target) end
+		end
 	end
 
 	-- The checkbox exists only once pfUI's loader has run (it bails out for
@@ -691,8 +696,8 @@ local function DMV_ApplypfUICompat()
 		local btn = pfUI.map.autozoneswitch
 		if installed or not btn then return end
 		installed = true
-		DMV_HookScriptPost(WorldMapFrame, "OnShow", RestoreDungeonMap)
-		btn:HookScript("OnClick", function() if this:GetChecked() then RestoreDungeonMap() end end)
+		DMV_HookScriptPost(WorldMapFrame, "OnShow", RestoreMap)
+		btn:HookScript("OnClick", function() if this:GetChecked() then RestoreMap() end end)
 	end
 
 	InstallRestore()
@@ -1050,6 +1055,8 @@ local function DMV_ApplyMapShield()
 	-- interest) and pfUI's skin and map buttons are never touched.
 	local function Protected(f)
 		if DMV_ShieldIgnore[f] then return true end
+		-- pfUI's backdrop is unnamed and can share the world map's frame level.
+		if f == WorldMapFrame.backdrop then return true end
 		local name = f:GetName()
 		if name then
 			if string.find(name, "^DMV_") or string.find(name, "^DropDownList") or string.find(name, "^pfUI") then return true end
