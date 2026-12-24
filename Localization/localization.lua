@@ -103,6 +103,14 @@ L["Sapphiron's Lair"] = "Sapphiron's Lair"
 
 L["Razorfen Downs Entrance"] = "Razorfen Downs Entrance"
 L["Blackrock Caverns"] = "Blackrock Caverns"
+L["Eldreth Row"] = "Eldreth Row"
+
+L["Frostmane Hovel"] = "Frostmane Hovel"
+L["Gol'Bolar Quarry Mine"] = "Gol'Bolar Quarry Mine"
+L["Upper Den"] = "Upper Den"
+L["Lower Den"] = "Lower Den"
+L["Lower Mines"] = "Lower Mines"
+L["Great Hall"] = "Great Hall"
 
 --Slash commands
 L["Hint"] = "If the addon fails to save the last dungeon floor due to a crash or floor transition issue, shift click the correct dungeon floor in the Areas dropdown menu to save it."
@@ -128,6 +136,7 @@ L["Opt3"] = "Show Dungeon Markers Dropdown Menu"
 L["Opt4"] = "Show Coordinates"
 L["Opt5"] = "Party Member Blip Size"
 L["Opt6"] = "Raid Member Blip Size"
+L["Continents Dropdown Entries"] = "Continents Dropdown Entries"
 
 --Dropdown menus
 L["Floor"] = "Areas"
@@ -142,6 +151,8 @@ L["ObjectMarkers"] = "Object Markers"
 L["ShowAll"] = "Show All"
 L["Dungeons"] = "Dungeons"
 L["Raids"] = "Raids"
+L["Dungeon Entrances"] = "Dungeon Entrances"
+L["Micro Dungeons"] = "Micro Dungeons"
 
 --Markers
 L["Trash Mobs"] = "Trash Mobs"

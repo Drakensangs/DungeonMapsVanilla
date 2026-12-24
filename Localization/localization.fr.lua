@@ -100,6 +100,14 @@ L["Sapphiron's Lair"] = "Repaire de Saphiron"
 
 L["Razorfen Downs Entrance"] = "Entrée des souilles de Tranchebauge"
 L["Blackrock Caverns"] = "Cavernes de Rochenoire"
+L["Eldreth Row"] = "Allée d'Eldreth"
+
+L["Frostmane Hovel"] = "Taudis des Crins-de-Givre"
+L["Gol'Bolar Quarry Mine"] = "Mine de la carrière de Gol’Bolar"
+L["Upper Den"] = "Antre supérieur"
+L["Lower Den"] = "Antre inférieur"
+L["Lower Mines"] = "Mines inférieures"
+L["Great Hall"] = "Grande salle"
 
 --Commandes slash
 L["Hint"] = "Si l’addon ne parvient pas à enregistrer le dernier étage du donjon à cause d’un plantage ou d’un problème lors du changement d’étage, maintenez la touche Maj enfoncée et cliquez sur le bon étage dans le menu déroulant « Zones » pour l’enregistrer."
@@ -125,6 +133,7 @@ L["Opt3"] = "Afficher le menu déroulant des marqueurs de donjon"
 L["Opt4"] = "Afficher les coordonnées"
 L["Opt5"] = "Taille des points des membres du groupe"
 L["Opt6"] = "Taille des points des membres du raid"
+L["Continents Dropdown Entries"] = "Entrées du menu déroulant des continents"
 
 --Menus déroulants
 L["Floor"] = "Zones"
@@ -139,6 +148,8 @@ L["ObjectMarkers"] = "Marqueurs d’objets"
 L["ShowAll"] = "Tout afficher"
 L["Dungeons"] = "Donjons"
 L["Raids"] = "Raids"
+L["Dungeon Entrances"] = "Entrées de donjons"
+L["Micro Dungeons"] = "Micro-donjons"
 
 --Marqueurs
 L["Trash Mobs"] = "Ennemis communs"

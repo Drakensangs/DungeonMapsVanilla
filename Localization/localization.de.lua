@@ -100,6 +100,14 @@ L["Sapphiron's Lair"] = "Saphirons Hort"
 
 L["Razorfen Downs Entrance"] = "Eingang zu den Hügeln der Klingenhauer"
 L["Blackrock Caverns"] = "Schwarzfelshöhlen"
+L["Eldreth Row"] = "Eldrethgasse"
+
+L["Frostmane Hovel"] = "Frostmähnenbau"
+L["Gol'Bolar Quarry Mine"] = "Gol'Bolarmine"
+L["Upper Den"] = "Obere Höhle"
+L["Lower Den"] = "Untere Höhle"
+L["Lower Mines"] = "Untere Minen"
+L["Great Hall"] = "Große Halle"
 
 --Slash-Befehle
 L["Hint"] = "Wenn das Addon die zuletzt besuchte Dungeonebene aufgrund eines Spielabsturzes oder eines Problems beim Etagenwechsel nicht speichern kann, klicke bei gedrückter Umschalttaste im Dropdown-Menü „Areale“ auf die richtige Dungeonebene, um sie zu speichern."
@@ -125,6 +133,7 @@ L["Opt3"] = "Dropdown-Menü für Dungeonsymbole anzeigen"
 L["Opt4"] = "Koordinaten anzeigen"
 L["Opt5"] = "Größe der Gruppenmitglieder-Punkte"
 L["Opt6"] = "Größe der Schlachtzugsmitglieder-Punkte"
+L["Continents Dropdown Entries"] = "Einträge im Kontinente-Dropdown"
 
 --Dropdown-Menüs
 L["Floor"] = "Areale"
@@ -139,6 +148,8 @@ L["ObjectMarkers"] = "Objekt-Markierungen"
 L["ShowAll"] = "Alle anzeigen"
 L["Dungeons"] = "Dungeons"
 L["Raids"] = "Schlachtzüge"
+L["Dungeon Entrances"] = "Dungeoneingänge"
+L["Micro Dungeons"] = "Mini-Dungeons"
 
 --Markierungen
 L["Trash Mobs"] = "Trash Gegner"

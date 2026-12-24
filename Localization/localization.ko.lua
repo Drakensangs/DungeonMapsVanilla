@@ -100,6 +100,14 @@ L["Sapphiron's Lair"] = "서리고룡의 방"
 
 L["Razorfen Downs Entrance"] = "가시덩굴 구릉 입구"
 L["Blackrock Caverns"] = "검은바위 동굴"
+L["Eldreth Row"] = "엘드레스 관문"
+
+L["Frostmane Hovel"] = "서슬갈기 거처"
+L["Gol'Bolar Quarry Mine"] = "골볼라 채석장"
+L["Upper Den"] = "상층 굴"
+L["Lower Den"] = "하층 굴"
+L["Lower Mines"] = "하층 광산"
+L["Great Hall"] = "마을회관"
 
 --슬래시 명령어
 L["Hint"] = "애드온 충돌 또는 층 전환 문제로 인해 마지막 던전 층이 저장되지 않으면, 영역 드롭다운 메뉴에서 Shift 키를 누른 채 올바른 던전 층을 클릭하여 저장하세요."
@@ -125,6 +133,7 @@ L["Opt3"] = "던전 마커 드롭다운 메뉴 표시"
 L["Opt4"] = "좌표 표시"
 L["Opt5"] = "파티원 표시 크기"
 L["Opt6"] = "공격대원 표시 크기"
+L["Continents Dropdown Entries"] = "대륙 드롭다운 메뉴 항목"
 
 --드롭다운 메뉴
 L["Floor"] = "지역"
@@ -139,6 +148,8 @@ L["ObjectMarkers"] = "오브젝트 마커"
 L["ShowAll"] = "모두 표시"
 L["Dungeons"] = "던전"
 L["Raids"] = "공격대"
+L["Dungeon Entrances"] = "던전 입구"
+L["Micro Dungeons"] = "소규모 던전"
 
 --마커
 L["Trash Mobs"] = "일반 몹"

@@ -9,7 +9,7 @@ DMV_UnitPosition = C_PlayerInfo.UnitPosition
 local DMV_Frames = {}
 local DMV_Textures = {}
 local DMV_CurrentDungeon = nil
-local DMV_InstanceBrowseMode = nil   -- "dungeon", "raid", or nil
+local DMV_InstanceBrowseMode = nil   -- Selected map category
 local DMV_InstanceZoneID = nil		 -- selected ID in zone dropdown
 local DMV_CurrentFloor = 1
 local DMV_Initialized = false
@@ -153,14 +153,37 @@ local function DMV_ClearBrowseState()
 	DMV_InstanceZoneID = nil
 end
 
--- Show Dungeons/Raids in the continent dropdown while browsing instances.
-local function DMV_ApplyBrowseModeText(continentDD)
-	if not continentDD then return end
-	if DMV_InstanceBrowseMode == "dungeon" then
-		UIDropDownMenu_SetText(L["Dungeons"], continentDD)
-	elseif DMV_InstanceBrowseMode == "raid" then
-		UIDropDownMenu_SetText(L["Raids"], continentDD)
+local DMV_BrowseCategories = {
+	{ mode = "dungeon", label = "Dungeons", setting = "browseDungeons", default = true },
+	{ mode = "raid", label = "Raids", setting = "browseRaids", default = true },
+	{ mode = "entrance", label = "Dungeon Entrances", setting = "browseEntrances", default = false },
+	{ mode = "microdungeon", label = "Micro Dungeons", setting = "browseMicroDungeons", default = false },
+}
+local DMV_BrowseLabels = {}
+for _, category in ipairs(DMV_BrowseCategories) do
+	DMV_BrowseLabels[category.mode] = L[category.label]
+end
+
+local function DMV_IsBrowseCategoryEnabled(category)
+	local value = DMV_Settings and DMV_Settings[category.setting]
+	if value == nil then return category.default end
+	return value and true or false
+end
+
+local function DMV_GetBrowseCategoryID(mode)
+	local categoryID = table.getn({ GetMapContinents() })
+	for _, category in ipairs(DMV_BrowseCategories) do
+		if DMV_IsBrowseCategoryEnabled(category) then
+			categoryID = categoryID + 1
+			if category.mode == mode then return categoryID end
+		end
 	end
+	return nil
+end
+
+local function DMV_ApplyBrowseModeText(continentDD)
+	local label = DMV_BrowseLabels[DMV_InstanceBrowseMode]
+	if continentDD and label then UIDropDownMenu_SetText(label, continentDD) end
 end
 
 -- Select the active instance (DMV_InstanceZoneID) in the zone dropdown.
@@ -170,6 +193,13 @@ local function DMV_ApplyInstanceZoneText(zoneDD, list)
 		UIDropDownMenu_SetSelectedID(zoneDD, DMV_InstanceZoneID)
 		UIDropDownMenu_SetText(selectedEntry.name, zoneDD)
 	end
+end
+
+local function DMV_ApplyActiveEntranceZoneText(zoneDD)
+	if not zoneDD or not DMV_Visible or not DMV_IsViewingEntrance() then return end
+	local entry = DMV_EntranceByMapID[DMV_EntranceKey]
+	UIDropDownMenu_SetSelectedID(zoneDD, GetCurrentMapZone() or 0)
+	UIDropDownMenu_SetText(entry[2], zoneDD)
 end
 
 -- Find the map canvas frame
@@ -333,19 +363,12 @@ function DMV_IsViewingEntrance()
 	return entry ~= nil and DMV_CurrentDungeon == entry[1]
 end
 
--- Show the active entrance name as the zone dropdown label (it is not part of
--- the dropdown list). Re-applied whenever the stock code refreshes the zone
--- dropdown, e.g. a WORLD_MAP_UPDATE still queued from a quick exit/re-entry
--- that would otherwise overwrite it with the underlying zone (Silithus).
+-- Keep both dropdowns on the active entrance or micro dungeon.
 function DMV_ApplyEntranceZoneText()
 	if not DMV_Visible or not DMV_IsViewingEntrance() then return end
 	if not WorldMapFrame:IsVisible() then return end
-	local entry = DMV_EntranceByMapID[DMV_EntranceKey]
-	local zoneDD = GetZoneDropdown()
-	if entry and zoneDD then
-		zoneDD.selectedID = nil
-		UIDropDownMenu_SetText(entry[2] or entry[1], zoneDD)
-	end
+	local mode = DMV_MicrodungeonByMapID[DMV_EntranceKey] and "microdungeon" or "entrance"
+	DMV_SyncInstanceDropdowns(DMV_EntranceKey, mode)
 end
 
 -- Apply now and again next frame: the stock WORLD_MAP_UPDATE handler may run
@@ -1156,9 +1179,10 @@ function DMV_CreateFrames()
 
 	clickFrame:SetScript("OnMouseDown", function(self, button)
 		if button == "RightButton" then
+			if DMV_GoToParentMap() then return end
 			local realDungeon = DMV_GetRealDungeon()
 			-- First right-click: return from a preview to the player's active map.
-			if realDungeon and DMV_CurrentDungeon ~= realDungeon then
+			if realDungeon and (DMV_PreviewMode or DMV_CurrentDungeon ~= realDungeon) then
 				local instanceMapID, mapKind = DMV_GetRealMapID()
 				local savedFloor = instanceMapID and ((mapKind == "entrance")
 					and DMV_EntWatch.lastFloor[instanceMapID]
@@ -1392,13 +1416,32 @@ function DMV_CreateFrames()
 	end)
 end
 
--- Point both dropdowns at the player's real instance (Dungeons/Raids and its name).
-function DMV_SyncInstanceDropdowns(instanceMapID)
-	local entry = DMV_DungeonByMapID[instanceMapID]
+-- Point both dropdowns at the player's active map category and name.
+function DMV_SyncInstanceDropdowns(instanceMapID, mode)
+	local entries = (mode == "entrance" or mode == "microdungeon") and DMV_EntranceByMapID or DMV_DungeonByMapID
+	local entry = entries[instanceMapID]
 	if not entry then return end
-	local isRaid = entry[3] and true or false
-	DMV_InstanceBrowseMode = isRaid and "raid" or "dungeon"
-	local list = DMV_BuildInstanceList(isRaid)
+	if (mode == "entrance" or mode == "microdungeon")
+	   and not DMV_PreviewMode and instanceMapID == DMV_EntranceKey then
+		DMV_ClearBrowseState()
+		local continentDD = GetContinentDropdown()
+		if continentDD and WorldMapContinentsDropDown_Initialize then
+			UIDropDownMenu_Initialize(continentDD, WorldMapContinentsDropDown_Initialize)
+			local continent = GetCurrentMapContinent()
+			if not continent or continent <= 0 then
+				continent = entry[3] == 1 and 1 or 2
+			end
+			UIDropDownMenu_SetSelectedID(continentDD, continent)
+			UIDropDownMenu_SetText(select(continent, GetMapContinents()) or "", continentDD)
+		end
+		local zoneDD = GetZoneDropdown()
+		if zoneDD then
+			UIDropDownMenu_Initialize(zoneDD, WorldMapZoneDropDown_Initialize)
+		end
+		return
+	end
+	DMV_InstanceBrowseMode = mode or (entry[3] and "raid" or "dungeon")
+	local list = DMV_BuildInstanceList(DMV_InstanceBrowseMode)
 	DMV_InstanceZoneID = nil
 	for i, item in ipairs(list) do
 		if item.mapID == instanceMapID then
@@ -1410,9 +1453,8 @@ function DMV_SyncInstanceDropdowns(instanceMapID)
 	local continentDD = GetContinentDropdown()
 	if continentDD and WorldMapContinentsDropDown_Initialize then
 		UIDropDownMenu_Initialize(continentDD, WorldMapContinentsDropDown_Initialize)
-		local numContinents = table.getn({ GetMapContinents() })
-		UIDropDownMenu_SetSelectedID(continentDD, numContinents + (isRaid and 2 or 1))
-		UIDropDownMenu_SetText(isRaid and L["Raids"] or L["Dungeons"], continentDD)
+		UIDropDownMenu_SetSelectedID(continentDD, DMV_GetBrowseCategoryID(DMV_InstanceBrowseMode))
+		DMV_ApplyBrowseModeText(continentDD)
 	end
 
 	local zoneDD = GetZoneDropdown()
@@ -2096,6 +2138,7 @@ local function DMV_CreateBossPin(pinIndex)
 
 	pin:SetScript("OnMouseDown", function(self, button)
 		if button == "RightButton" then
+			if DMV_GoToParentMap() then return end
 			DMV_HideFrames()
 			return
 		end
@@ -2567,6 +2610,20 @@ function DMV_ShowBossPins()
 	DMV_HidePinsFrom(pinIndex + 1)
 end
 
+local function DMV_UpdateMarkersDropdown()
+	if not DMV_BossPinDropDown then return end
+	local browsingEntrance = DMV_PreviewMode and
+		(DMV_InstanceBrowseMode == "entrance" or DMV_InstanceBrowseMode == "microdungeon")
+	if not DMV_Visible or DMV_IsViewingEntrance() or browsingEntrance
+		or (DMV_Settings and DMV_Settings.showMarkersDropdown == false) then
+		DMV_BossPinDropDown:Hide()
+		DMV_HideMarkerList()
+	else
+		DMV_RefreshMarkerList()
+		DMV_BossPinDropDown:Show()
+	end
+end
+
 -- Show the dungeon map overlay
 function DMV_ShowFrames()
 	if not DMV_Initialized then DMV_CreateFrames() end
@@ -2593,17 +2650,7 @@ function DMV_ShowFrames()
 	end
 
 	DMV_UpdateFloorButtons()
-	if DMV_BossPinDropDown then
-		if DMV_IsViewingEntrance() then
-			DMV_BossPinDropDown:Hide()
-			DMV_HideMarkerList()
-		else
-			DMV_RefreshMarkerList()
-			if not DMV_Settings or DMV_Settings.showMarkersDropdown ~= false then
-				DMV_BossPinDropDown:Show()
-			end
-		end
-	end
+	DMV_UpdateMarkersDropdown()
 	-- A marker data error must not stop the rest of the map from showing,
 	-- but it is still reported.
 	DMV_SafeCall(DMV_ShowBossPins)
@@ -2698,6 +2745,7 @@ function DMV_OnEnterWorld()
 			DMV_ActualFloor = floor
 			DMV_LastKnownFloor[instanceMapID] = floor
 			DMV_SetTextures(dungeonName, floor)
+			DMV_DetectFloorFromPosition()
 			if WorldMapFrame:IsVisible() then
 				DMV_ShowFrames()
 			end
@@ -2818,8 +2866,9 @@ end
 -- (see "Floor transitions" in DungeonData.lua)? With two axes, both must be
 -- crossed. Shared by dungeon floors and dungeon entrances.
 local function DMV_CheckAxis(prev, cur, threshold, dir)
-	if dir == "lt" then return prev >= threshold and cur < threshold end
 	if dir == "eq" then return math.abs(cur - threshold) < 0.01 end
+	if prev == nil then return false end
+	if dir == "lt" then return prev >= threshold and cur < threshold end
 	return prev <= threshold and cur > threshold
 end
 
@@ -2831,7 +2880,7 @@ function DMV_IsAxisCrossing(t, px, py, pz, x, y, z)
 		if r1 == nil then r1 = r else r2 = r end
 	end
 	if t.z then
-		if not z or not pz then return false end
+		if not z then return false end
 		local r = DMV_CheckAxis(pz, z, t.z, t.zDir)
 		if r1 == nil then r1 = r else r2 = r end
 	end
@@ -2873,7 +2922,7 @@ function DMV_DetectFloorFromPosition()
 	-- Saved before a floor change too, so the next tick never re-runs the
 	-- same crossing and chains into the next rule.
 	DMV_PrevPos.x, DMV_PrevPos.y, DMV_PrevPos.z = posX, posY, posZ
-	if not prevX then return end
+	-- Exact entrance positions also match the first sample after zoning in.
 
 	for _, t in ipairs(transitions) do
 		if (not t.fromFloor or t.fromFloor == DMV_ActualFloor)
@@ -2983,7 +3032,7 @@ DMV_EntWatch = {
 	pendingFromInstance = nil, pendingSnapKey = nil, pendingSnapFloor = nil,
 	outOfRectSince = nil,
 	lastFloor = {},       -- [key] = floor the player is on in that entrance
-	suppressed = {},      -- [key] = { areaID, subzoneSig } after walking out (no zone re-entry until it changes)
+	suppressed = {},      -- [key] = exit conditions that block immediate re-entry
 	mapContinent = nil,   -- world map continent/zone under the entrance map
 	mapZone = nil,
 	inAutoZone = false,   -- inside the SetMapToCurrentZone wrapper
@@ -3014,28 +3063,34 @@ function E.Norm(s)
 end
 
 -- Return the first non-empty zone name (normalized) and a signature of all
--- zone texts. Entrance rules match only that first name; minimap text is last
--- because it may lag during a zone-change event.
-function E.ZoneInfo()
+-- zone texts. Prefer subzone and minimap names over the parent zone.
+function E.ZoneInfo(withNames)
 	local first, sig
-	local raw = { GetSubZoneText(), GetRealZoneText(), GetZoneText(), GetMinimapZoneText() }
+	local names = withNames and {}
+	local raw = { GetSubZoneText(), GetMinimapZoneText(), GetRealZoneText(), GetZoneText() }
 	for i = 1, 4 do
 		local s = raw[i]
 		if type(s) == "string" and s ~= "" then
 			local n = E.Norm(s)
+			if names then names[n] = true end
 			if not first then first = n; sig = n else sig = sig .. "|" .. n end
 		end
 	end
-	return first, sig or ""
+	return first, sig or "", names
 end
 
 -- Condition context: the zone texts are only read when a rule needs them.
-local ctx = { area = nil, zone = nil, zoneRead = false }
+local ctx = { area = nil, zone = nil, zoneRead = false, indoors = nil, indoorsRead = false, outdoors = nil, outdoorsRead = false }
 local function SetContext(areaID)
-	ctx.area, ctx.zone, ctx.zoneRead = areaID, nil, false
+	ctx.area, ctx.zone, ctx.zoneRead, ctx.zoneNames = areaID, nil, false, nil
+	ctx.indoors, ctx.indoorsRead = nil, false
+	ctx.outdoors, ctx.outdoorsRead = nil, false
 end
 local function ContextZone()
-	if not ctx.zoneRead then ctx.zone = E.ZoneInfo(); ctx.zoneRead = true end
+	if not ctx.zoneRead then
+		local zone, _, names = E.ZoneInfo(true)
+		ctx.zone, ctx.zoneNames, ctx.zoneRead = zone, names, true
+	end
 	return ctx.zone
 end
 
@@ -3056,24 +3111,30 @@ function E.RuleNames(t, field)
 	local cacheKey = "dmv_" .. field
 	local names = t[cacheKey]
 	if names then return names end
-	names = {}
+	names = { explicit = {} }
 	local rule, complete = t[field], true
 	local list = (type(rule) == "table") and rule or { rule }
 	for i = 1, table.getn(list) do
 		local item = list[i]
+		local explicit = type(item) == "string"
 		if type(item) == "number" then item = C_Map.GetAreaInfo(item); if not item then complete = false end end
-		if type(item) == "string" and item ~= "" then table.insert(names, E.Norm(item)) end
+		if type(item) == "string" and item ~= "" then
+			local name = E.Norm(item)
+			table.insert(names, name)
+			if explicit then names.explicit[name] = true end
+		end
 	end
 	if complete then t[cacheKey] = names end
 	return names
 end
 
 function E.MatchesSubzone(t, field)
+	if E.MatchesID(t[field], ctx.area) then return true end
 	local zone = ContextZone()
 	if not zone then return false end
 	local names = E.RuleNames(t, field)
 	for i = 1, table.getn(names) do
-		if names[i] == zone then return true end
+		if names[i] == zone or (names.explicit[names[i]] and ctx.zoneNames[names[i]]) then return true end
 	end
 	return false
 end
@@ -3084,6 +3145,20 @@ function E.MatchesConditions(t)
 	if t.notSubzone ~= nil and E.MatchesSubzone(t, "notSubzone") then return false end
 	if t.areaID ~= nil and not E.MatchesID(t.areaID, ctx.area) then return false end
 	if t.subzone ~= nil and not E.MatchesSubzone(t, "subzone") then return false end
+	if t.indoors then
+		if not ctx.indoorsRead then
+			ctx.indoors = IsIndoors()
+			ctx.indoorsRead = true
+		end
+		if not ctx.indoors then return false end
+	end
+	if t.outdoors then
+		if not ctx.outdoorsRead then
+			ctx.outdoors = IsOutdoors()
+			ctx.outdoorsRead = true
+		end
+		if not ctx.outdoors then return false end
+	end
 	return true
 end
 
@@ -3094,11 +3169,18 @@ function E.MatchesFromMap(t, entranceKey, curAreaID, hasCoords)
 		-- area at the gate after coming from fromMap (or right after login).
 		if curAreaID ~= nil and E.MatchesID(t.fromMap, curAreaID) then return true end
 		if curAreaID == nil or curAreaID == entranceKey then
+			-- Off-map entries have no source zone to compare with zone history.
+			if t.fromMap == 0 or t.fromMap == -1 then return true end
 			if W.prevAreaID ~= nil and E.MatchesID(t.fromMap, W.prevAreaID) then return true end
 			if W.lastExternalArea ~= nil then return E.MatchesID(t.fromMap, W.lastExternalArea) end
 			return true
 		end
 		return false
+	end
+	-- Subzone or indoor/outdoor area rules also identify entry after login.
+	if curAreaID == entranceKey
+	   and (t.subzone ~= nil or (t.areaID ~= nil and (t.indoors or t.outdoors))) then
+		return true
 	end
 	-- Zone trigger: coming from fromMap into another area, or changing into
 	-- t.subzone while still in fromMap.
@@ -3195,6 +3277,8 @@ local function RuleKind(t)
 	-- notAreaID / notSubzone exit.
 	if (t.areaID ~= nil and t.areaIDMode ~= "condition")
 	   or (t.subzone ~= nil and t.subzoneMode ~= "condition")
+	   or t.indoors
+	   or t.outdoors
 	   or ((t.notAreaID ~= nil or t.notSubzone ~= nil) and t.toMap ~= nil) then
 		return "insideZone"
 	end
@@ -3424,6 +3508,42 @@ function DMV_SetWorldMapByAreaID(areaID)
 	return true
 end
 
+do
+	local parentByFolder, parentByFloor = {}, {}
+	local function SetParent(entry, parentID, floor)
+		if not entry then return end
+		local folder = entry[1]
+		if floor then
+			local floors = parentByFloor[folder]
+			if not floors then floors = {}; parentByFloor[folder] = floors end
+			floors[floor] = parentID
+		else
+			parentByFolder[folder] = parentID
+		end
+	end
+	for parentID, children in pairs(DMV_ParentMaps) do
+		for _, child in ipairs(children) do
+			local mapID, floor = child, nil
+			if type(child) == "table" then mapID, floor = child[1], child[2] end
+			SetParent(DMV_DungeonByMapID[mapID], parentID, floor)
+			SetParent(DMV_EntranceByMapID[mapID], parentID, floor)
+		end
+	end
+
+	function DMV_GoToParentMap()
+		if DMV_PreviewMode or not DMV_Visible or not DMV_CurrentDungeon then return false end
+		local floors = parentByFloor[DMV_CurrentDungeon]
+		local parentID = (floors and floors[DMV_CurrentFloor]) or parentByFolder[DMV_CurrentDungeon]
+		if not parentID then return false end
+		DMV_PreviewMode = false
+		DMV_HideFrames()
+		DMV_CurrentDungeon = nil
+		DMV_ClearBrowseState()
+		if not DMV_SetWorldMapByAreaID(parentID) then DMV_ResetMapToCurrentZone() end
+		return true
+	end
+end
+
 -- Show the fallback zone, only while the open map shows a continent (the
 -- client found no zone map for the player's position).
 function E.ApplyWorldFallback()
@@ -3449,10 +3569,15 @@ function E.TrackArea(areaID)
 	end
 end
 
+function E.SettleZoneRules(posX, posY)
+	W.snapSettleUntil = GetTime() + E.ARRIVAL_BURST
+	W.snapSettleX, W.snapSettleY = posX, posY
+end
+
 -- Enter (key, floor) or leave (key nil) an entrance map. A toMap exit passes
 -- its zone as targetMapID; reason "exit_transition" blocks zone re-entry
--- until the area or subzone changes.
-function DMV_SetActiveEntrance(key, floor, reason, targetMapID)
+-- until the area, subzone or indoor/outdoor exit condition changes.
+function DMV_SetActiveEntrance(key, floor, reason, targetMapID, exitRule)
 	local old = DMV_EntranceKey
 	if key == old then
 		if key ~= nil and floor ~= nil then
@@ -3468,13 +3593,17 @@ function DMV_SetActiveEntrance(key, floor, reason, targetMapID)
 
 	DMV_EntranceKey = key
 	W.outOfRectSince = nil
+	W.snapSettleUntil, W.snapSettleX, W.snapSettleY = nil, nil, nil
 
 	if old then
 		W.lastFloor[old] = nil
 		local curArea = E.CurrentAreaID()
 		if reason == "exit_transition" then
 			local _, sig = E.ZoneInfo()
-			W.suppressed[old] = { areaID = curArea, subzoneSig = sig }
+			local sup = { areaID = curArea, subzoneSig = sig }
+			if exitRule and exitRule.indoors then sup.indoors = not not IsIndoors() end
+			if exitRule and exitRule.outdoors then sup.outdoors = not not IsOutdoors() end
+			W.suppressed[old] = sup
 		end
 		if not key and type(targetMapID) == "number" then
 			W.exitTargetMap, W.exitTargetArea = targetMapID, curArea
@@ -3526,7 +3655,7 @@ end
 -- Apply a floor change or exit rule while on an entrance map.
 function E.ApplyInsideRule(t)
 	if t.toMap ~= nil then
-		DMV_SetActiveEntrance(nil, nil, "exit_transition", t.toMap)
+		DMV_SetActiveEntrance(nil, nil, "exit_transition", t.toMap, t)
 	elseif t.toFloor and t.toFloor ~= DMV_ActualFloor then
 		W.lastFloor[DMV_EntranceKey] = t.toFloor
 		DMV_ActualFloor = t.toFloor
@@ -3591,6 +3720,7 @@ function E.TryArrival(curMapID, posY, posX, posZ)
 	local key, floor = E.FindArrivalMatch(curMapID, posY, posX, posZ)
 	if key then
 		DMV_SetActiveEntrance(key, floor, "arrival")
+		E.SettleZoneRules(posX, posY)
 		return true
 	end
 	return E.TryArrivalWorldMap(curMapID, posY, posX, posZ)
@@ -3610,14 +3740,18 @@ function E.TryRestoreSnapshot(snapKey, snapFloor, curMapID, posY, posX)
 	DMV_SetActiveEntrance(snapKey, floor, "snapshot")
 	-- Zone data fills in late on login: ignore zone rules for a moment so the
 	-- parent zone does not wrongly take the player off the restored map.
-	W.snapSettleUntil = GetTime() + E.ARRIVAL_BURST
-	W.snapSettleX, W.snapSettleY = posX, posY
+	E.SettleZoneRules(posX, posY)
 	return true
 end
 
 -- Has an entrance around the position (or on the continent, when it is
 -- unknown) any onArrival rule?
 function E.AnyArrivalCandidate(curMapID, posX, posY)
+	if curMapID == nil then
+		for mapID in pairs(DMV_EntrancesByWorldMap) do
+			if E.AnyArrivalCandidate(mapID, posX, posY) then return true end
+		end
+	end
 	return (E.Find(curMapID, "arrEnter", posX, posY, true, TestAnyArrival)
 	     or E.Find(curMapID, "arrWorld", posX, posY, true, TestAnyArrival)) ~= nil
 end
@@ -3634,6 +3768,7 @@ end
 function E.ClearPendingArrival()
 	W.arrivalBurstUntil, W.arrivalX, W.arrivalY, W.arrivalZ = nil, nil, nil, nil
 	W.pendingFromInstance, W.pendingSnapKey, W.pendingSnapFloor = nil, nil, nil
+	W.pendingZoneEntry = nil
 end
 
 -- Walking cancels the retries, so arrival rules never fire after walking in.
@@ -3652,12 +3787,30 @@ function E.CheckArrivalMovement(posX, posY, posZ)
 	return false
 end
 
+local function TestEntryZone(e, t)
+	return not W.suppressed[e.key]
+	   and E.InBounds(t, P.x, P.y, P.z)
+	   and E.MatchesFromMap(t, e.key, ctx.area, false)
+	   and E.MatchesConditions(t)
+end
+
+function E.TryZoneEntry(curMapID, posY, posX, posZ)
+	if not posY or not posX then return false end
+	SetContext(E.CurrentAreaID())
+	SetProbe(posX, posY, posZ, nil)
+	local e, t = E.Find(curMapID, "entryZone", posX, posY, true, TestEntryZone)
+	if not e then return false end
+	DMV_SetActiveEntrance(e.key, t.toFloor or 1, "entry_transition")
+	return true
+end
+
 -- One retry of the pending arrival checks (snapshot only from the ticker).
 function E.RetryPendingArrival(curMapID, posY, posX, posZ, withSnapshot)
 	local resolved = (withSnapshot and W.pendingSnapKey
 		and E.TryRestoreSnapshot(W.pendingSnapKey, W.pendingSnapFloor, curMapID, posY, posX))
 		or (W.pendingFromInstance and E.TryFromInstance(W.pendingFromInstance, curMapID, posY, posX, posZ))
 		or E.TryArrival(curMapID, posY, posX, posZ)
+		or (W.pendingZoneEntry and E.TryZoneEntry(curMapID, posY, posX, posZ))
 	if resolved then E.ClearPendingArrival() end
 	return resolved
 end
@@ -3680,6 +3833,7 @@ function E.HandleTeleportLanding(curMapID, posY, posX, posZ, summonActive)
 			local key, floor = E.FindArrivalMatch(curMapID, posY, posX, posZ)
 			if key then
 				DMV_SetActiveEntrance(key, floor, "arrival")
+				E.SettleZoneRules(posX, posY)
 			elseif e and e.hasArrival then
 				DMV_SetActiveEntrance(nil, nil, "teleport_out")
 			elseif summonActive then
@@ -3862,13 +4016,16 @@ function DMV_EntranceOnEnterWorld(prevType, prevMapID, snap, isInitialLogin, isR
 	local resolved = (relog and snapKey and E.TryRestoreSnapshot(snapKey, snapFloor, curMapID, posY, posX))
 		or (fromInst and E.TryFromInstance(fromInst, curMapID, posY, posX, posZ))
 		or E.TryArrival(curMapID, posY, posX, posZ)
+		or E.TryZoneEntry(curMapID, posY, posX, posZ)
 
 	-- Keep retrying while position or zone data may still be on its way.
 	if not resolved and (not posY or not posX or fromInst or (relog and snapKey)
-	                     or E.AnyArrivalCandidate(curMapID, posX, posY)) then
+	                     or E.AnyArrivalCandidate(curMapID, posX, posY)
+	                     or E.Find(curMapID, "entryZone", posX, posY, true, TestAnyArrival)) then
 		W.arrivalBurstUntil = GetTime() + E.ARRIVAL_BURST
 		W.arrivalX, W.arrivalY, W.arrivalZ = posX, posY, posZ
 		W.pendingFromInstance = fromInst
+		W.pendingZoneEntry = true
 		if relog then W.pendingSnapKey, W.pendingSnapFloor = snapKey, snapFloor end
 	end
 
@@ -3879,13 +4036,6 @@ function DMV_EntranceOnEnterWorld(prevType, prevMapID, snap, isInitialLogin, isR
 		end
 		DMV_FS.Refresh(false, 1)
 	end
-end
-
-local function TestEntryZone(e, t)
-	return not W.suppressed[e.key]
-	   and E.InBounds(t, P.x, P.y, P.z)
-	   and E.MatchesFromMap(t, e.key, ctx.area, false)
-	   and E.MatchesConditions(t)
 end
 
 -- ZONE_CHANGED, ZONE_CHANGED_INDOORS, ZONE_CHANGED_NEW_AREA, MINIMAP_UPDATE_ZOOM.
@@ -3903,10 +4053,12 @@ function DMV_EntranceOnZoneEvent()
 	local _, subzoneSig = E.ZoneInfo()
 	E.TrackArea(areaID)
 
-	-- Walking out lifts the re-entry block once the area or subzone changes.
+	-- Re-entry is allowed once the location or indoor/outdoor exit condition changes.
 	for k, sup in pairs(W.suppressed) do
 		if (sup.areaID ~= nil and areaID ~= sup.areaID)
-		   or (sup.subzoneSig ~= nil and subzoneSig ~= "" and subzoneSig ~= sup.subzoneSig) then
+		   or (sup.subzoneSig ~= nil and subzoneSig ~= "" and subzoneSig ~= sup.subzoneSig)
+		   or (sup.indoors ~= nil and (not not IsIndoors()) ~= sup.indoors)
+		   or (sup.outdoors ~= nil and (not not IsOutdoors()) ~= sup.outdoors) then
 			W.suppressed[k] = nil
 		end
 	end
@@ -3923,7 +4075,7 @@ function DMV_EntranceOnZoneEvent()
 			DMV_SetActiveEntrance(nil, nil, "out_of_rects")
 			return
 		end
-		-- Just restored from a logout snapshot: wait for the zone data.
+		-- Let zone data settle after arriving or restoring a saved map.
 		if W.snapSettleUntil then
 			local moved = false
 			if posX and posY and W.snapSettleX then
@@ -4424,6 +4576,8 @@ EventFrame:SetScript("OnEvent", function(self, event, arg1, arg2)
 				   and (GetCurrentMapContinent() ~= DMV_EntWatch.mapContinent
 						or (GetCurrentMapZone() or 0) ~= (DMV_EntWatch.mapZone or 0)) then
 					DMV_HideFrames()
+					DMV_ClearBrowseState()
+					DMV_ResetZoneDropdowns()
 				else
 					-- Still on the entrance's own zone: keep the entrance name
 					-- as the zone label even if a late update reset it.
@@ -4502,8 +4656,7 @@ local function DMV_OnMapShow()
 			DMV_EntWatch.mapZone = GetCurrentMapZone()
 			DMV_SetTextures(DMV_CurrentDungeon, DMV_ActualFloor or 1)
 			DMV_ShowFrames()
-			-- The continent dropdown stays real; the entrance name is only
-			-- the zone label (it is in no dropdown list).
+			-- Select the active entrance or micro dungeon.
 			DMV_ApplyEntranceZoneText()
 		end
 		return
@@ -4517,7 +4670,7 @@ local function DMV_OnMapShow()
 			DMV_InstanceBrowseMode = entry[3] and "raid" or "dungeon"
 
 			-- Find current instance ID in the sorted list
-			local list = DMV_BuildInstanceList(DMV_InstanceBrowseMode == "raid")
+			local list = DMV_BuildInstanceList(DMV_InstanceBrowseMode)
 			for i, item in ipairs(list) do
 				if item.mapID == instanceMapID then
 					DMV_InstanceZoneID = i
@@ -4532,14 +4685,10 @@ local function DMV_OnMapShow()
 		DMV_ShowFrames()
 
 		-- Force update dropdown labels for active instance
-		local continentDD = GetContinentDropdown()
-		if continentDD then
-			local modeText = (DMV_InstanceBrowseMode == "raid") and L["Raids"] or L["Dungeons"]
-			UIDropDownMenu_SetText(modeText, continentDD)
-		end
+		DMV_ApplyBrowseModeText(GetContinentDropdown())
 
 		if DMV_InstanceZoneID then
-			DMV_ApplyInstanceZoneText(GetZoneDropdown(), DMV_BuildInstanceList(DMV_InstanceBrowseMode == "raid"))
+			DMV_ApplyInstanceZoneText(GetZoneDropdown(), DMV_BuildInstanceList(DMV_InstanceBrowseMode))
 		end
 	elseif DMV_EntWatch and DMV_EntWatch.exitTargetMap then
 		-- Left an entrance via toMap=<areaID> while the map was closed; if the
@@ -4626,35 +4775,43 @@ if not DMV_MapShowPostcall or not DMV_MapHidePostcall then
 	end)
 end
 
--- Instance browser in continent/zone dropdowns
--- Adds "Dungeons" and "Raids" entries to the continent dropdown.
--- Selecting one populates the zone dropdown with a sorted list of
--- instance names; selecting an instance enters preview mode for it.
-
--- Browse state lives in DMV_InstanceBrowseMode ("dungeon", "raid" or nil)
--- and DMV_InstanceZoneID, declared at the top of the file.
-
--- Sorted { mapID, name } list for dungeons or raids. DMV_DungeonByMapID is
--- static, so each list is built once; callers must not modify it.
+-- Map browser in continent/zone dropdowns; sorted lists are cached.
 local DMV_InstanceLists = {}
 
-function DMV_BuildInstanceList(raidsOnly)
-	local key = raidsOnly and "raid" or "dungeon"
-	local list = DMV_InstanceLists[key]
+function DMV_BuildInstanceList(mode)
+	if type(mode) ~= "string" then mode = mode and "raid" or "dungeon" end
+	local list = DMV_InstanceLists[mode]
 	if list then return list end
+	local entries
+	if mode == "entrance" then
+		entries = DMV_EntranceByMapID
+	elseif mode == "microdungeon" then
+		entries = DMV_MicrodungeonByMapID
+	else
+		entries = DMV_DungeonByMapID
+	end
 	list = {}
-	for mapID, entry in pairs(DMV_DungeonByMapID) do
-		local isRaid = entry[3]
-		if (raidsOnly and isRaid) or (not raidsOnly and not isRaid) then
-			list[#list + 1] = { mapID = mapID, name = entry[2] }
+	for mapID, entry in pairs(entries) do
+		local include
+		if mode == "entrance" then
+			include = not DMV_MicrodungeonByMapID[mapID]
+		elseif mode == "microdungeon" then
+			include = entry[1] ~= "GMIsland" and entry[1] ~= "DeeprunTram"
+		else
+			include = (mode == "raid") == (entry[3] and true or false)
+		end
+		if include then
+			list[#list + 1] = { mapID = mapID, name = entry[2], folder = entry[1] }
 		end
 	end
-	table.sort(list, function(a, b) return a.name < b.name end)
-	DMV_InstanceLists[key] = list
+	table.sort(list, function(a, b)
+		if a.name == b.name then return a.mapID < b.mapID end
+		return a.name < b.name
+	end)
+	DMV_InstanceLists[mode] = list
 	return list
 end
 
--- Hook continent dropdown to append Dungeons / Raids entries and safely reset state when on real continents
 local _origContinentsInit = WorldMapContinentsDropDown_Initialize
 WorldMapContinentsDropDown_Initialize = function()
 	local currentContinent = GetCurrentMapContinent()
@@ -4670,10 +4827,6 @@ WorldMapContinentsDropDown_Initialize = function()
 	_origContinentsInit()
 	
 	local continentDD = GetContinentDropdown()
-	local dungeonID = numContinents + 1
-	local raidID	= numContinents + 2
-	
-	-- Add a Dungeons or Raids category entry to the continent dropdown.
 	local function AddCategory(mode, label, categoryID)
 		local info = {}
 		info.text = label
@@ -4695,32 +4848,47 @@ WorldMapContinentsDropDown_Initialize = function()
 		info.checked = (DMV_InstanceBrowseMode == mode)
 		UIDropDownMenu_AddButton(info)
 	end
-	AddCategory("dungeon", L["Dungeons"], dungeonID)
-	AddCategory("raid", L["Raids"], raidID)
-
-	if DMV_InstanceBrowseMode == "dungeon" then
-		UIDropDownMenu_SetSelectedID(continentDD, dungeonID)
-		UIDropDownMenu_SetText(L["Dungeons"], continentDD)
-	elseif DMV_InstanceBrowseMode == "raid" then
-		UIDropDownMenu_SetSelectedID(continentDD, raidID)
-		UIDropDownMenu_SetText(L["Raids"], continentDD)
+	local categoryID = numContinents
+	for _, category in ipairs(DMV_BrowseCategories) do
+		if DMV_IsBrowseCategoryEnabled(category) then
+			categoryID = categoryID + 1
+			AddCategory(category.mode, L[category.label], categoryID)
+		end
+	end
+	if DMV_InstanceBrowseMode then
+		UIDropDownMenu_SetSelectedID(continentDD, DMV_GetBrowseCategoryID(DMV_InstanceBrowseMode))
+		DMV_ApplyBrowseModeText(continentDD)
 	end
 end
-
--- Real continents are left unchecked while browsing by the
--- UIDropDownMenu_SetSelectedID(continentDD, dungeonID/raidID) calls above:
--- that refresh redraws every checkmark from the selected ID.
 
 -- Hook zone dropdown to show instance names when a category is selected and manage checkmarks
 local _origZoneInit = WorldMapZoneDropDown_Initialize
 WorldMapZoneDropDown_Initialize = function()
 	if not DMV_InstanceBrowseMode then
-		_origZoneInit()
+		local continent = GetCurrentMapContinent()
+		if DMV_Visible and DMV_IsViewingEntrance() and (not continent or continent <= 0) then
+			local entry = DMV_EntranceByMapID[DMV_EntranceKey]
+			continent = entry[3] == 1 and 1 or 2
+			for i, name in ipairs({ GetMapZones(continent) }) do
+				local zone = i
+				UIDropDownMenu_AddButton({
+					text = name,
+					func = function()
+						DMV_ClearBrowseState()
+						DMV_HideFrames()
+						SetMapZoom(continent, zone)
+					end,
+				})
+			end
+		else
+			_origZoneInit()
+		end
+		DMV_ApplyActiveEntranceZoneText(GetZoneDropdown())
 		return
 	end
 
 	local zoneDD = GetZoneDropdown()
-	local list = DMV_BuildInstanceList(DMV_InstanceBrowseMode == "raid")
+	local list = DMV_BuildInstanceList(DMV_InstanceBrowseMode)
 
 	-- If no instance has been selected yet, clear selectedID so UIDropDownMenu doesn't check item 1
 	if not DMV_InstanceZoneID then
@@ -4728,7 +4896,7 @@ WorldMapZoneDropDown_Initialize = function()
 	end
 
 	for i, entry in ipairs(list) do
-		local mapID   = entry.mapID
+		local folder = entry.folder
 		local entryID = i
 		local info = {}
 		info.text = entry.name
@@ -4737,7 +4905,6 @@ WorldMapZoneDropDown_Initialize = function()
 		info.checked = (DMV_InstanceZoneID ~= nil and DMV_InstanceZoneID == entryID)
 
 		info.func = function()
-			local folder = DMV_DungeonByMapID[mapID] and DMV_DungeonByMapID[mapID][1]
 			if not folder then return end
 			DMV_InstanceZoneID = entryID
 			UIDropDownMenu_SetSelectedID(zoneDD, entryID)
@@ -4783,7 +4950,10 @@ end
 if WorldMapZoneButton_OnClick then
 	local _origZoneClick = WorldMapZoneButton_OnClick
 	WorldMapZoneButton_OnClick = function(...)
-		if DMV_Visible and DMV_IsViewingEntrance() then DMV_HideFrames() end
+		if DMV_Visible and DMV_IsViewingEntrance() then
+			DMV_ClearBrowseState()
+			DMV_HideFrames()
+		end
 		return _origZoneClick(...)
 	end
 end
@@ -4901,6 +5071,83 @@ function DMV_CreateInterfaceOptionsPanel()
 		return initializer
 	end
 
+	local function AddBrowseCheckboxRow(first, second)
+		local entries = { first, second }
+		local settings = {}
+		for i, entry in ipairs(entries) do
+			local function GetValue()
+				return GetBoolean(entry.setting, entry.default)
+			end
+			local function SetValue(value)
+				EnsureSettings()[entry.setting] = value and true or false
+				local dropdown = GetContinentDropdown()
+				if dropdown then
+					CloseDropDownMenus()
+					UIDropDownMenu_Initialize(dropdown, WorldMapContinentsDropDown_Initialize)
+				end
+			end
+			settings[i] = Settings.RegisterProxySetting(category,
+				"DMV_OPTIONS_" .. string.upper(entry.setting), Settings.VarType.Boolean,
+				L[entry.label], entry.default, GetValue, SetValue)
+		end
+		local initializer = Settings.CreateElementInitializer("SettingsAddOnDisabledLabelTemplate", {
+			name = L[first.label] .. " / " .. L[second.label],
+		})
+		initializer:AddSearchTags(L[first.label], L[second.label])
+		initializer.GetExtent = function() return 30 end
+		initializer.InitFrame = function(self, frame)
+			frame.Text:Hide()
+			frame:SetHeight(30)
+			frame.dmvBrowseHandles = frame.dmvBrowseHandles or Settings.CreateCallbackHandleContainer()
+			frame.dmvBrowseHandles:Unregister()
+			frame.dmvBrowseCells = frame.dmvBrowseCells or {}
+			for i, setting in ipairs(settings) do
+				local cell = frame.dmvBrowseCells[i]
+				if not cell then
+					cell = CreateFrame("Button", nil, frame)
+					cell.Checkbox = CreateFrame("CheckButton", nil, cell, "SettingsCheckboxTemplate")
+					cell.Checkbox:SetPoint("LEFT", cell, "LEFT", 0, 0)
+					cell.Text = cell:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+					cell.Text:SetPoint("LEFT", cell.Checkbox, "RIGHT", 4, 0)
+					cell.Text:SetPoint("RIGHT", cell, "RIGHT", -8, 0)
+					cell.Text:SetJustifyH("LEFT")
+					cell:SetScript("OnClick", function() cell.Checkbox:Click() end)
+					frame.dmvBrowseCells[i] = cell
+				end
+				cell:ClearAllPoints()
+				if i == 1 then
+					cell:SetPoint("TOPLEFT", frame, "TOPLEFT", 37, 0)
+					cell:SetPoint("BOTTOMRIGHT", frame, "BOTTOM", 0, 0)
+				else
+					cell:SetPoint("TOPLEFT", frame, "TOP", 10, 0)
+					cell:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+				end
+				cell.Text:SetText(setting:GetName())
+				cell.Checkbox:Init(setting:GetValue(), Settings.CreateOptionsInitTooltip(
+					setting, setting:GetName(), nil, {}))
+				frame.dmvBrowseHandles:RegisterCallback(cell.Checkbox,
+					SettingsCheckboxMixin.Event.OnValueChanged, function(_, value)
+						setting:SetValue(value)
+					end, cell)
+				frame.dmvBrowseHandles:SetOnValueChangedCallback(setting:GetVariable(), function(_, _, value)
+					cell.Checkbox:SetChecked(value)
+				end, cell)
+				cell:Show()
+			end
+		end
+		local defaultResetter = initializer.Resetter
+		initializer.Resetter = function(self, frame)
+			if frame.dmvBrowseHandles then frame.dmvBrowseHandles:Unregister() end
+			for _, cell in ipairs(frame.dmvBrowseCells or {}) do
+				cell.Checkbox:Release()
+				cell:Hide()
+			end
+			frame.Text:Show()
+			if defaultResetter then defaultResetter(self, frame) end
+		end
+		layout:AddInitializer(initializer)
+	end
+
 	local function AddSlider(variable, name, defaultValue, minValue, maxValue,
 		step, formatter, GetValue, SetValue)
 		local setting = Settings.RegisterProxySetting(category, variable,
@@ -4912,15 +5159,6 @@ function DMV_CreateInterfaceOptionsPanel()
 
 	local function UpdateBlips()
 		DMV_UpdatePartyBlips()
-	end
-
-	local function UpdateMarkersDropdown()
-		if not DMV_BossPinDropDown then return end
-		if GetBoolean("showMarkersDropdown", true) then
-			if DMV_Visible then DMV_BossPinDropDown:Show() end
-		else
-			DMV_BossPinDropDown:Hide()
-		end
 	end
 
 	AddHeader(WORLD_MAP or "World Map")
@@ -4936,8 +5174,12 @@ function DMV_CreateInterfaceOptionsPanel()
 	scaleInitializer:AddModifyPredicate(function()
 		return not (pfUI and pfUI.map)
 	end)
-	AddCheckbox("showMarkersDropdown", true, L["Opt3"], UpdateMarkersDropdown)
+	AddCheckbox("showMarkersDropdown", true, L["Opt3"], DMV_UpdateMarkersDropdown)
 	AddCheckbox("showCoords", true, L["Opt4"], DMV_UpdateCoordsVisibility)
+
+	AddHeader(L["Continents Dropdown Entries"])
+	AddBrowseCheckboxRow(DMV_BrowseCategories[1], DMV_BrowseCategories[2])
+	AddBrowseCheckboxRow(DMV_BrowseCategories[3], DMV_BrowseCategories[4])
 
 	AddHeader((PARTY or "Party") .. " / " .. (RAID or "Raid"))
 	local partyInitializer = AddCheckbox("showPartyBlips", true, L["Opt2"], UpdateBlips)

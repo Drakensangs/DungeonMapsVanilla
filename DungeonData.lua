@@ -7,25 +7,25 @@ local L = DMV_L
 -- areaID/displayName : area ID or name shown in the world map zone dropdown
 -- isRaid	   : true for raids, absent for dungeons
 DMV_DungeonByMapID = {
-	[389] = { "Ragefire",			  2437 },
-	[43]  = { "WailingCaverns",		  718 },
-	[36]  = { "TheDeadmines",		  1581 },
-	[33]  = { "ShadowfangKeep",		  209 },
-	[48]  = { "BlackfathomDeeps",	  719 },
-	[34]  = { "TheStockade",		  717 },
-	[90]  = { "Gnomeregan",			  721 },
-	[47]  = { "RazorfenKraul",		  491 },
-	[189] = { "ScarletMonastery",	  796 },
-	[129] = { "RazorfenDowns",		  722 },
-	[70]  = { "Uldaman",			  1337 },
-	[209] = { "ZulFarrak",			  1176 },
-	[349] = { "Maraudon",			  2100 },
-	[109] = { "TheTempleofAtalhakkar",1477 },
-	[230] = { "BlackrockDepths",	  1584 },
-	[229] = { "BlackrockSpire",		  1583 },
-	[429] = { "Diremaul",			  2557 },
-	[329] = { "Stratholme",			  2017 },
-	[289] = { "Scholomance",		  2057 },
+	[389] = { "Ragefire",			  2437	},
+	[43]  = { "WailingCaverns",		  718	},
+	[36]  = { "TheDeadmines",		  1581	},
+	[33]  = { "ShadowfangKeep",		  209	},
+	[48]  = { "BlackfathomDeeps",	  719	},
+	[34]  = { "TheStockade",		  717	},
+	[90]  = { "Gnomeregan",			  721	},
+	[47]  = { "RazorfenKraul",		  491	},
+	[189] = { "ScarletMonastery",	  796	},
+	[129] = { "RazorfenDowns",		  722	},
+	[70]  = { "Uldaman",			  1337	},
+	[209] = { "ZulFarrak",			  1176	},
+	[349] = { "Maraudon",			  2100	},
+	[109] = { "TheTempleofAtalhakkar",1477	},
+	[230] = { "BlackrockDepths",	  1584	},
+	[229] = { "BlackrockSpire",		  1583	},
+	[429] = { "Diremaul",			  2557	},
+	[329] = { "Stratholme",			  2017	},
+	[289] = { "Scholomance",		  2057	},
 	[409] = { "MoltenCore",			  2717, true },
 	[249] = { "OnyxiasLair",		  2159, true },
 	[469] = { "BlackwingLair",		  2677, true },
@@ -970,8 +970,8 @@ DMV_FloorMapRects = {
 	},
 	[109] = {
 		[1] = { locLeft=223.8693,  locRight=-24.3074741,locTop=-256.975922,locBottom=-423.011383 },
-		[2] = { locLeft=442.758,   locRight=-252.271,  locTop=-255.166,  locBottom=-718.519		 },
-		[3] = { locLeft=373.4946,  locRight=-182.674637,locTop=-250.39592,locBottom=-620.783936	 },
+		[2] = { locLeft=442.758,   locRight=-252.271,   locTop=-255.166,   locBottom=-718.519	 },
+		[3] = { locLeft=373.4946,  locRight=-182.674637,locTop=-250.39592, locBottom=-620.783936 },
 	},
 	[230] = {
 		[1] = { locLeft=522.337,   locRight=-884.724,  locTop=1186.68042,locBottom=248.639664 },
@@ -1112,6 +1112,10 @@ DMV_EntranceFloorNames = {
 --					onArrival) or "trigger" (default when used alone)
 --   notAreaID		AreaTable ID (or table) that must NOT match
 --   notSubzone		subzone/zone name or ID (or table) that must NOT match
+--   indoors=true	Only match when ClassicAPI IsIndoors() reports indoors
+--   outdoors=true	Only match when ClassicAPI IsOutdoors() reports outdoors
+--					Used alone, these trigger a floor change or exit; with
+--					other fields, they are extra conditions (not zone names).
 --
 -- Examples:
 --   { fromMap=51, toFloor=1, x=-7377, xDir="lt", yMin=-1140, yMax=-1075 },
@@ -1121,10 +1125,12 @@ DMV_EntranceFloorNames = {
 --   { onArrival=true, toFloor=1, xMin=-7767, xMax=-7377 },
 DMV_EntranceTransitions = {
 	[25] = {
-		{ fromMap=25, toFloor=1, x=-7377.65, xDir="lt", yMin=-1120, yMax=-1085 },
-		{ fromFloor=1, toMap=51, x=-7377.65, xDir="gt", yMin=-1120, yMax=-1085 },
-		{ fromMap=46, toFloor=1, x=-7780, xDir="gt", yMin=-1145, yMax=-1115 },
-		{ fromFloor=1, toMap=46, x=-7780, xDir="lt", yMin=-1145, yMax=-1115 },
+		{ fromMap=46, toFloor=1, areaID=25, indoors=true, zMin=210, zMax=240 },
+		{ fromFloor=1, toMap=46, areaID=25, outdoors=true, zMin=210, zMax=240 },
+		{ fromMap=51, toFloor=1, areaID=25, indoors=true, zMin=275, zMax=302 },
+		{ fromFloor=1, toMap=51, areaID=25, outdoors=true, zMin=275, zMax=302 },
+		{ toMap=46, yMin=-1200, yMax=-1095, xMin=-8025, xMax=-7770, areaID=25, outdoors=true },
+		{ toMap=51, areaID=25, outdoors=true, zMin=261 },
 		{ fromFloor=1, toFloor=2, y=-1245.4, yDir="lt", xMin=-7625, xMax=-7605, zMin=230, zMax=255 },
 		{ fromFloor=2, toFloor=1, y=-1245.4, yDir="gt", xMin=-7625, xMax=-7605, zMin=230, zMax=255 },
 		{ fromFloor=2, toFloor=1, z=273, zDir="gt" },
@@ -1134,56 +1140,70 @@ DMV_EntranceTransitions = {
 		{ fromFloor=1, toFloor=3, z=200, zDir="lt", xMin=-7600, xMax=-7086.6 },
 		{ fromFloor=3, toFloor=1, z=200, zDir="gt", xMin=-7600, xMax=-7086.6 },
 		{ fromFloor=1, toFloor=2, subzone=1583, z=273, zDir="lt" },
-		{ toMap=46, yMin=-1200, yMax=-1095, xMin=-8025, xMax=-7770, areaID=25 },
-		{ fromFloor=1, toMap=51, areaID=51 },
 		{ onArrival=true, toFloor=2, subzone=1583, zMin=245.5, zMax=273 },
 		{ onArrival=true, toFloor=2, xMin=-7628, xMax=-7585, yMin=-1288, yMax=-1250, zMin=234, zMax=263 },
-		{ onArrival=true, toFloor=1, areaID=25 },
-		{ onArrival=true, toFloor=3, zMax=200 },
-		{ onArrival=true, toMap=46, yMin=-1200, yMax=-1095, xMin=-8025, xMax=-7770, areaID=25 },
+		{ onArrival=true, toFloor=1, areaID=25, indoors=true },
+		{ onArrival=true, toFloor=3, zMax=200, indoors=true },
 	},
 	[718] = {
-		{ fromMap=17, toFloor=1, areaID=718 },
-		{ fromFloor=1, toMap=17, notAreaID=718 },
-		{ onArrival=true, toFloor=1, areaID=718 },
+		{ fromMap=17, toFloor=1, areaID=718, indoors=true },
+		{ fromFloor=1, toMap=17, areaID=718, outdoors=true },
+		{ toMap=17, areaID=718, outdoors=true },
+		{ onArrival=true, toFloor=1, areaID=718, indoors=true },
 	},
 	[719] = {
-		{ fromMap=331, toFloor=1, areaID=719 },
+		{ fromMap=331, toFloor=1, areaID=719, zMax=15 },
+		{ toMap=331, areaID=719, zMin=16 },
 		{ fromFloor=1, toMap=331, areaID=331 },
-		{ onArrival=true, toFloor=1, areaID=719 },
+		{ fromFloor=1, toMap=331, areaID=719, z=16, zDir="gt" },
+		{ fromMap=331, toFloor=1, areaID=719, z=16, zDir="lt" },
+		{ onArrival=true, toMap=331, areaID=719, zMin=16 },
+		{ onArrival=true, toFloor=1, areaID=719, zMax=15 },
 	},
 	[721] = {
-		{ fromMap=1, toFloor=1, areaID=721 },
-		{ fromFloor=1, toMap=1, notAreaID=721 },
-		{ onArrival=true, toFloor=1, areaID=721 },
+		{ fromMap=1, toFloor=1, areaID=721, indoors=true },
+		{ fromFloor=1, toMap=1, areaID=721, outdoors=true },
+		{ toMap=1, areaID=721, outdoors=true },
+		{ onArrival=true, toFloor=1, areaID=721, indoors=true },
 	},
 	[722] = {
-		{ fromMap=17, toFloor=1, subzone=1316 },
+		{ fromMap=17, toFloor=1, subzone=1316, zMax=175 },
+		{ fromMap=17, toFloor=1, subzone=1316, notAreaID=722, z=175, zDir="lt" },
+		{ fromFloor=1, toMap=17, subzone=1316, notAreaID=722, z=175, zDir="gt" },
 		{ fromFloor=1, toFloor=2, areaID=722 },
 		{ fromFloor=2, toFloor=1, areaID=17 },
+		{ fromFloor=2, toMap=17, areaID=722, z=175, zDir="gt" },
+		{ fromMap=17, toFloor=2, areaID=722, z=175, zDir="lt" },
 		{ fromFloor=1, toMap=17, notSubzone=1316, areaID=17 },
 		{ fromFloor=1, toMap=400, areaID=400 },
-		{ onArrival=true, toFloor=2, areaID=722 },
-		{ onArrival=true, toFloor=1, subzone=1316 },
+		{ onArrival=true, toFloor=2, areaID=722, zMax=175 },
+		{ onArrival=true, toMap=17, areaID=722, zMin=176 },
+		{ onArrival=true, toFloor=1, subzone=1316, zMax=175 },
+		{ onArrival=true, toMap=17, subzone=1316, zMin=176 },
 	},
 	[796] = {
-		{ fromMap=85, toFloor=1, areaID=796 },
-		{ fromFloor=1, toMap=85, notAreaID=796 },
-		{ onArrival=true, toFloor=1, areaID=796 },
+		{ fromMap=85, toFloor=1, areaID=796, indoors=true },
+		{ fromFloor=1, toMap=85, areaID=796, outdoors=true },
+		{ toMap=85, areaID=796, outdoors=true },
+		{ onArrival=true, toFloor=1, areaID=796, indoors=true },
 	},
 	[1337] = {
-		{ fromMap=3, toFloor=1, areaID=1337 },
-		{ fromFloor=1, toMap=3, notAreaID=1337 },
-		{ onArrival=true, toFloor=1, areaID=1337 },
+		{ fromMap=3, toFloor=1, areaID=1337, indoors=true },
+		{ fromFloor=1, toMap=3, areaID=1337, outdoors=true },
+		{ toMap=3, areaID=1337, outdoors=true },
+		{ onArrival=true, toFloor=1, areaID=1337, indoors=true },
 		{ fromInstance=70, toMap=3, zMin=264, zMax=274 },
 	},
 	[1477] = {
-		{ fromMap=8, toFloor=1, areaID=1477 },
+		{ fromMap=8, toFloor=1, areaID=1477, zMax=53 },
 		{ fromFloor=1, toMap=8, areaID=8 },
+		{ fromFloor=1, toMap=8, areaID=1477, z=53, zDir="gt" },
+		{ fromMap=8, toFloor=1, areaID=1477, z=53, zDir="lt" },
 		{ fromFloor=1, toFloor=2, areaID=1477, z=-16.5, zDir="lt" },
 		{ fromFloor=2, toFloor=1, areaID=1477, z=-16.5, zDir="gt" },
 		{ onArrival=true, toFloor=2, areaID=1477, zMin=-115, zMax=-16.5 },
-		{ onArrival=true, toFloor=1, areaID=1477 },
+		{ onArrival=true, toFloor=1, areaID=1477, zMax=53 },
+		{ onArrival=true, toMap=8, areaID=1477, zMin=54 },
 	},
 	[1581] = {
 		{ fromMap=1581, toFloor=1, x=-11115.78, xDir="lt", yMin=1475, yMax=1487, zMin=30, zMax=41 },
@@ -1199,8 +1219,8 @@ DMV_EntranceTransitions = {
 		{ toMap=40, subzone=L["Defias Hideout"], zMin=43, zMax=46 },
 	},
 	[2100] = {
-		{ fromMap=2100, toFloor=1, y=2935.7, yDir="gt", xMin=-1434, xMax=-1412, zMin=133, zMax=150 },
-		{ fromFloor=1, toMap=405, y=2935.7, yDir="lt", xMin=-1434, xMax=-1412, zMin=133, zMax=150 },
+		{ fromMap=405, toFloor=1, areaID=2100, indoors=true },
+		{ fromFloor=1, toMap=405, areaID=2100, outdoors=true },
 		{ fromFloor=1, toFloor=2, y=2903, yDir="lt", xMin=-1427, xMax=-1414, zMin=92, zMax=106 },
 		{ fromFloor=2, toFloor=1, y=2903, yDir="gt", xMin=-1427, xMax=-1414, zMin=92, zMax=106 },
 		{ fromFloor=1, toFloor=2, y=2910, yDir="lt", xMin=-1390, xMax=-1370, zMin=88, zMax=103 },
@@ -1212,9 +1232,9 @@ DMV_EntranceTransitions = {
 		{ onArrival=true, toFloor=2, xMin=-1415, xMax=-1330, yMin=2838, yMax=2894, zMin=70, zMax=93 },
 		{ onArrival=true, toFloor=2, xMin=-1390, xMax=-1370, yMin=2910.1, yMax=3056, zMin=70, zMax=93 },
 		{ onArrival=true, toFloor=2, xMin=-1450, xMax=-1330, yMin=2888, yMax=2935, zMin=70, zMax=93 },
-		{ onArrival=true, toFloor=1, areaID=2100 },
+		{ onArrival=true, toFloor=1, areaID=2100, indoors=true },
 		{ fromFloor=1, toMap=405, areaID=405 },
-		{ toMap=405, areaID=2100, xMin=-1450, xMax=-1385, yMin=2890, yMax=2925 },
+		{ toMap=405, areaID=2100, outdoors=true }
 	},
 	[2557] = {
 		{ fromMap=2557, toFloor=1, y=1225, yDir="lt", xMin=-4197, xMax=-4166 },
@@ -1223,7 +1243,7 @@ DMV_EntranceTransitions = {
 		{ fromInstance=429, toFloor=1 },
 		{ onArrival=true, toFloor=1, areaID=2557 },
 		{ toMap=357, subzone=2557 },
-		{ toMap=357, subzone="Eldreth Row" },
+		{ toMap=357, subzone=L["Eldreth Row"] },
 	},
 	[3478] = {
 		{ fromMap=1377, toFloor=1, areaID=3478 },
@@ -1259,6 +1279,265 @@ DMV_EntranceFloorMapRects = {
 		[1] = { locLeft=3085.5,		locRight=2485.5,	 locTop=-1250,		 locBottom=-1650	   },
 		[2] = { locLeft=3165.01,	locRight=2604.99,	 locTop=-1092.32666, locBottom=-1465.67334 },
 	},
+}
+
+-- Caves and mines use the entrance formats above: add textures, floors, rules and rects here.
+DMV_MicrodungeonByMapID = {
+	[35]	= { "EchoRidgeMine",	 34,	0	},
+	[54]	= { "JasperlodeMine",	 54,	0	},
+	[57]	= { "FargodeepMine",	 57,	0	},
+	[111]	= { "JangolodeMine",	 111,	0	},
+	[113]	= { "GoldCoastQuarry",	 113,	0	},
+	[134]	= { "GolBolarQuarry",	 134,	0	},
+	[135]	= { "FrostmaneHold",	 135,	0	},
+	[136]	= { "TheGrizzledDen",	 136,	0	},
+	[155]	= { "NightWebsHollow",	 155,	0	},
+	[257]	= { "ShadowthreadCave",	 257,	1	},
+	[258]	= { "FelRock",			 258,	1	},
+	[262]	= { "BanethilBarrowDen", 262,	1	},
+	[360]	= { "TheVentureCoMine",  360,	1	},
+	[365]	= { "BurningBladeCoven", 365,	1	},
+	[371]	= { "DustwindCave",		 371,	1	},
+	[372]	= { "TiragardeKeep",	 372,	1	},
+	[540]	= { "TheSlitheringScar", 540,	1	},
+	[800]	= { "ColdridgePass",	 800,	0	},
+	[817]	= { "SkullRock",		 817,	1	},
+	[818]	= { "PalemaneRock",		 818,	1	},
+	[876]	= { "GMIsland",			 876,	1	},
+	[981]	= { "TheGapingChasm",	 981,	1	},
+	[982]	= { "TheNoxiousLair",	 982,	1	},
+	[2257]	= { "DeeprunTram",		 2257,	369 },
+	[3446]	= { "TwilightsRun",		 3446,	1	},
+	[5000]	= { "FrostmaneHovel",	 L["Frostmane Hovel"], 0 },
+}
+
+DMV_MicrodungeonFloors = {
+	["FargodeepMine"]	  = {1, 2},
+	["BanethilBarrowDen"] = {1, 2},
+	["TiragardeKeep"]	  = {1, 2},
+	["DeeprunTram"]		  = {1, 2},
+}
+DMV_MicrodungeonFloorNames = {
+	["FargodeepMine"]	  = { 57, L["Lower Mines"] },
+	["BanethilBarrowDen"] = { L["Upper Den"], L["Lower Den"] },
+	["TiragardeKeep"]	  = { 372, L["Great Hall"] },
+	["DeeprunTram"]		  = { 1519, 1537 },
+}
+
+DMV_MicrodungeonTransitions = {
+	[35]   = {
+		{ fromMap=12, toFloor=1, subzone=34, indoors=true },
+		{ fromFloor=1, toMap=12, subzone=34, outdoors=true },
+	},
+	[54]   = {
+		{ fromMap=12, toFloor=1, subzone=54, indoors=true },
+		{ fromFloor=1, toMap=12, subzone=54, outdoors=true },
+	},
+	[57]   = {
+		{ fromMap=12, toFloor=1, subzone=57, indoors=true, zMin=20.1, zMax=30 },
+		{ fromFloor=1, toMap=12, subzone=57, outdoors=true, zMin=20.1, zMax=30 },
+		{ fromMap=12, toFloor=2, subzone=57, indoors=true, zMin=-10, zMax=20 },
+		{ fromFloor=2, toMap=12, subzone=57, outdoors=true, zMin=-10, zMax=20 },
+		{ fromFloor=1, toFloor=2, subzone=57, z=22, zDir="lt" },
+		{ fromFloor=2, toFloor=1, subzone=57, z=22, zDir="gt" },
+	},
+	[111]  = {
+		{ fromMap=40, toFloor=1, subzone=111, indoors=true },
+		{ fromFloor=1, toMap=40, subzone=111, outdoors=true },
+	},
+	[113]  = {
+		{ fromMap=40, toFloor=1, subzone=113, indoors=true },
+		{ fromFloor=1, toMap=40, subzone=113, outdoors=true },
+	},
+	[134]  = {
+		{ fromMap=1, toFloor=1, subzone=L["Gol'Bolar Quarry Mine"], indoors=true },
+		{ fromFloor=1, toMap=1, subzone=L["Gol'Bolar Quarry Mine"], outdoors=true },
+	},
+	[135]  = {
+		{ fromMap=1, toFloor=1, subzone=135, indoors=true },
+		{ fromFloor=1, toMap=1, subzone=135, outdoors=true },
+	},
+	[136]  = {
+		{ fromMap=1, toFloor=1, subzone=136, indoors=true },
+		{ fromFloor=1, toMap=1, subzone=136, outdoors=true },
+	},
+	[155]  = {
+		{ fromMap=85, toFloor=1, subzone=155, indoors=true },
+		{ fromFloor=1, toMap=85, subzone=155, outdoors=true },
+	},
+	[257]  = {
+		{ fromMap=141, toFloor=1, subzone=257, indoors=true },
+		{ fromFloor=1, toMap=141, subzone=257, outdoors=true },
+	},
+	[258]  = {
+		{ fromMap=141, toFloor=1, subzone=258, indoors=true },
+		{ fromFloor=1, toMap=141, subzone=258, outdoors=true },
+	},
+	[262]  = {
+		{ fromMap=141, toFloor=1, subzone=262, indoors=true },
+		{ fromFloor=1, toMap=141, subzone=262, outdoors=true },
+		{ onArrival=true, toFloor=2, xMin=9812, xMax=9905, yMin=1453, yMax=1594, zMin=1245, zMax=1294 },
+		{ onArrival=true, toFloor=2, zMin=1245, zMax=1280 },
+		{ onArrival=true, toFloor=1, subzone=262 },
+		{ fromFloor=1, toFloor=2, x=9740, xDir="lt", yMin=1610, yMax=1635, zMin=1278, zMax=1293 },
+		{ fromFloor=2, toFloor=1, x=9740, xDir="gt", yMin=1610, yMax=1635, zMin=1278, zMax=1293  },
+		{ fromFloor=1, toFloor=2, x=9827, xDir="gt", yMin=1550, yMax=1572, zMin=1292, zMax=1305 },
+		{ fromFloor=2, toFloor=1, x=9827, xDir="lt", yMin=1550, yMax=1572, zMin=1292, zMax=1305 },
+	},
+	[360]  = {
+		{ fromMap=215, toFloor=1, subzone=360, indoors=true },
+		{ fromFloor=1, toMap=215, subzone=360, outdoors=true },
+	},
+	[365]  = {
+		{ fromMap=14, toFloor=1, subzone=365, indoors=true },
+		{ fromFloor=1, toMap=14, subzone=365, outdoors=true },
+	},
+	[371]  = {
+		{ fromMap=14, toFloor=1, subzone=371, indoors=true },
+		{ fromFloor=1, toMap=14, subzone=371, outdoors=true },
+	},
+	[372]  = {
+		{ fromMap=14, toFloor=1, subzone=372, indoors=true, zMin=22, zMax=37 },
+		{ fromMap=14, toFloor=2, subzone=372, indoors=true, zMin=48, zMax=55 },
+		{ fromFloor=1, toMap=14, subzone=372, outdoors=true },
+		{ fromFloor=2, toMap=14, subzone=372, outdoors=true },
+		{ onArrival=true, toFloor=2, indoors=true, subzone=372, zMin=41.1, zMax=55 },
+		{ onArrival=true, toFloor=1, indoors=true, subzone=372 },
+		{ fromFloor=1, toFloor=2, z=41, zDir="gt" },
+		{ fromFloor=2, toFloor=1, z=41, zDir="lt" },
+	},
+	[540]  = {
+		{ fromMap=490, toFloor=1, subzone=540, indoors=true },
+		{ fromFloor=1, toMap=490, subzone=540, outdoors=true },
+	},
+	[800]  = {
+		{ fromMap=1, toFloor=1, subzone=800, indoors=true },
+		{ fromFloor=1, toMap=1, subzone=800, outdoors=true },
+	},
+	[817]  = {
+		{ fromMap=14, toFloor=1, subzone=817, indoors=true },
+		{ fromFloor=1, toMap=14, subzone=817, outdoors=true },
+	},
+	[818]  = {
+		{ fromMap=215, toFloor=1, subzone=818, indoors=true },
+		{ fromFloor=1, toMap=215, subzone=818, outdoors=true },
+	},
+	[876]  = {
+		{ fromMap= 0, toFloor=1, subzone=876, x=16000, xDir="gt", yMin=15930, yMax=16740 },
+		{ fromMap= 0, toFloor=1, subzone=876, y=16735, yDir="lt", xMin=15990, xMax=16520 },
+		{ fromMap= 0, toFloor=1, subzone=876, x=16510, xDir="lt", yMin=15920, yMax=16740 },
+		{ fromMap= 0, toFloor=1, subzone=876, y=15925, yDir="gt", xMin=15985, xMax=16525 },
+		{ onArrival=true, toFloor=1, subzone=876 },
+	},
+	[981]  = {
+		{ fromMap=440, toFloor=1, subzone=981, indoors=true },
+		{ fromFloor=1, toMap=440, subzone=981, outdoors=true },
+	},
+	[982]  = {
+		{ fromMap=440, toFloor=1, subzone=982, indoors=true },
+		{ fromFloor=1, toMap=440, subzone=982, outdoors=true },
+	},
+	[2257] = {
+		{ fromMap=1519, toFloor=1, subzone=2257 },
+		{ onArrival=true, toFloor=1, subzone=2257, yMin=2313, yMax=2542 },
+		{ fromMap=1537, toFloor=2, subzone=2257 },
+		{ onArrival=true, toFloor=2, subzone=2257, yMin=-42, yMax=178 },
+		{ fromMap=-1, toFloor=1, y=2314, yDir="gt" },
+		{ fromMap=-1, toFloor=2, y=179, yDir="lt" },
+	},
+	[3446] = {
+		{ fromMap=1377, toFloor=1, subzone=3446, indoors=true },
+		{ fromFloor=1, toMap=1377, subzone=3446, outdoors=true },
+	},
+	[5000] = {
+		{ fromMap=1, toFloor=1, subzone=132, indoors=true },
+		{ fromFloor=1, toMap=1, subzone=132, outdoors=true },
+	},	
+}
+
+DMV_MicrodungeonFloorMapRects = {
+	[35]   = { [1] = { locLeft=-27,		   locRight=-306,		locTop=-8500,	  locBottom=-8686		}},
+	[54]   = { [1] = { locLeft=-445.875,   locRight=-769.125,	locTop=-8985,	  locBottom=-9200.5		}},
+	[111]  = { [1] = { locLeft=1570.5,	   locRight=1293.5,		locTop=-9798.667, locBottom=-9983.333	}},
+	[113]  = { [1] = { locLeft=2096.25,	   locRight=1833.75,	locTop=-10430,	  locBottom=-10605		}},
+	[134]  = { [1] = { locLeft=-1542.99512,locRight=-1917.00488,locTop=-5486.83,  locBottom=-5736.17	}},
+	[135]  = { [1] = { locLeft=848.060364, locRight=506.1772,	locTop=-5484.786, locBottom=-5719.17725	}},
+	[136]  = { [1] = { locLeft=32.75,	   locRight=-472.75,	locTop=-5313,	  locBottom=-5650		}},
+	[155]  = { [1] = { locLeft=2020,	   locRight=1800,		locTop=2123.3335, locBottom=1976.66675	}},
+	[257]  = { [1] = { locLeft=1140,	   locRight=660,		locTop=11035,	  locBottom=10715		}},
+	[258]  = { [1] = { locLeft=1249.80029, locRight=970.1997,	locTop=10211.7,	  locBottom=10025.3		}},
+	[360]  = { [1] = { locLeft=-818,	   locRight=-1559,		locTop=-1436,	  locBottom=-1930		}},
+	[365]  = { [1] = { locLeft=-4166.5,	   locRight=-4432.5,	locTop=5.500333,  locBottom=-171.833008	}},
+	[371]  = { [1] = { locLeft=-4622.5,	   locRight=-4880.5,	locTop=971.25,	  locBottom=799.25		}},
+	[540]  = { [1] = { locLeft=-983.75,	   locRight=-1366.25,	locTop=-7930,	  locBottom=-8185		}},
+	[800]  = { [1] = { locLeft=245,		   locRight=-85,		locTop=-6020,	  locBottom=-6240		}},
+	[817]  = { [1] = { locLeft=-4629,	   locRight=-4899,		locTop=1580.5,	  locBottom=1400.5		}},
+	[818]  = { [1] = { locLeft=580.005,	   locRight=229.995,	locTop=-2263.33,  locBottom=-2496.67	}},
+	[876]  = { [1] = { locLeft=16748,	   locRight=15920,		locTop=16525,	  locBottom=15984		}},
+	[981]  = { [1] = { locLeft=-3612.5,	   locRight=-4497.5,	locTop=-8900,	  locBottom=-9490		}},
+	[982]  = { [1] = { locLeft=-2190,	   locRight=-2940,		locTop=-7640,	  locBottom=-8140		}},
+	[3446] = { [1] = { locLeft=161.255,	   locRight=-91.2549,	locTop=-6183.33,  locBottom=-6351.67	}},
+	[5000] = { [1] = { locLeft=508.245117, locRight=241.754883,	locTop=-6445.67,  locBottom=-6623.33	}},
+	[57]   = {
+		[1] = { locLeft=281.75,		locRight=41.75,		 locTop=-9700,	  locBottom=-9860	 },
+		[2] = { locLeft=289.25,		locRight=34.25,		 locTop=-9710,	  locBottom=-9880	 },
+	},
+	[262]  = {
+		[1] = { locLeft=1685.00488,	locRight=1454.99512, locTop=9881.67,  locBottom=9728.33	 },
+		[2] = { locLeft=1735.00488,	locRight=1354.99512, locTop=9931.67,  locBottom=9678.33  },
+	},
+	[372]  = {
+		[1] = { locLeft=-5052.49951,locRight=-5177.50049,locTop=-203.333, locBottom=-286.667 },
+		[2] = { locLeft=-5052.49951,locRight=-5177.50049,locTop=-203.333, locBottom=-286.667 },
+	},
+	[2257] = {
+		[1] = { locLeft=2623.5,		locRight=2311.5,	 locTop=95.5,	  locBottom=-112.5	 },
+		[2] = { locLeft=187.5,		locRight=-121.5,	 locTop=95.5,	  locBottom=-112.5	 },
+	},
+}
+
+
+do
+	local sections = {
+		{ DMV_MicrodungeonByMapID, DMV_EntranceByMapID },
+		{ DMV_MicrodungeonFloors, DMV_EntranceFloors },
+		{ DMV_MicrodungeonFloorNames, DMV_EntranceFloorNames },
+		{ DMV_MicrodungeonTransitions, DMV_EntranceTransitions },
+		{ DMV_MicrodungeonFloorMapRects, DMV_EntranceFloorMapRects },
+	}
+	for _, section in ipairs(sections) do
+		for key, value in pairs(section[1]) do section[2][key] = value end
+	end
+end
+
+-- [parent AreaTable ID] = { DMV map IDs }; instances use Map.dbc IDs, entrances/caves use AreaTable IDs.
+-- Use { mapID, floor } for a floor-specific right-click / Zoom Out destination.
+DMV_ParentMaps = {
+	[1]    = { 90, 134, 135, 136, 721, 800, 5000 },
+	[3]    = { 70, 1337 },
+	[8]    = { 109, 1477 },
+	[12]   = { 35, 54, 57 },
+	[14]   = { 365, 371, 372, 817 },
+	[15]   = { 249 },
+	[17]   = { 43, 47, 129, 718, 722 },
+	[28]   = { 289 },
+	[33]   = { 309 },
+	[40]   = { 36, 111, 113, 1581 },
+	[46]   = { 25, 229, 230, 409, 469 },
+	[85]   = { 155, 189, 796 },
+	[130]  = { 33 },
+	[139]  = { 329, 533 },
+	[141]  = { 257, 258, 262 },
+	[215]  = { 360, 818 },
+	[331]  = { 48, 719 },
+	[357]  = { 429, 2557 },
+	[405]  = { 349, 2100 },
+	[440]  = { 209, 981, 982 },
+	[490]  = { 540 },
+	[1377] = { 509, 531, 3446, 3478 },
+	[1519] = { 34, { 2257, 1 } },
+	[1537] = { { 2257, 2 } },
+	[1637] = { 389 },
 }
 
 -- Area IDs in the tables above become the game's own localized names.

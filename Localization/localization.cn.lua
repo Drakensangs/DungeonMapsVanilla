@@ -100,6 +100,14 @@ L["Sapphiron's Lair"] = "冰霜巨龙的大厅"
 
 L["Razorfen Downs Entrance"] = "剃刀高地入口"
 L["Blackrock Caverns"] = "黑石岩窟"
+L["Eldreth Row"] = "艾德雷斯区"
+
+L["Frostmane Hovel"] = "霜鬃洞穴"
+L["Gol'Bolar Quarry Mine"] = "古博拉矿场"
+L["Upper Den"] = "上层兽穴"
+L["Lower Den"] = "下层兽穴"
+L["Lower Mines"] = "下层矿洞"
+L["Great Hall"] = "大厅"
 
 --斜杠命令
 L["Hint"] = "如果插件因游戏崩溃或楼层切换问题而未能保存上次的地下城楼层，请在“区域”下拉菜单中按住 Shift 键并点击正确的地下城楼层进行保存。"
@@ -125,6 +133,7 @@ L["Opt3"] = "显示地下城标记下拉菜单"
 L["Opt4"] = "显示坐标"
 L["Opt5"] = "队伍成员标记大小"
 L["Opt6"] = "团队成员标记大小"
+L["Continents Dropdown Entries"] = "大陆下拉菜单条目"
 
 --下拉菜单
 L["Floor"] = "区域"
@@ -139,6 +148,8 @@ L["ObjectMarkers"] = "物体标记"
 L["ShowAll"] = "全部显示"
 L["Dungeons"] = "地下城"
 L["Raids"] = "团队地下城"
+L["Dungeon Entrances"] = "地下城入口"
+L["Micro Dungeons"] = "微型地下城"
 
 --标记
 L["Trash Mobs"] = "普通怪物"

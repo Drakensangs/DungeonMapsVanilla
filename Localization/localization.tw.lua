@@ -100,6 +100,14 @@ L["Sapphiron's Lair"] = "薩菲隆的巢穴"
 
 L["Razorfen Downs Entrance"] = "剃刀高地入口"
 L["Blackrock Caverns"] = "黑石洞穴"
+L["Eldreth Row"] = "艾德雷斯區"
+
+L["Frostmane Hovel"] = "霜鬃小屋"
+L["Gol'Bolar Quarry Mine"] = "古博拉礦場"
+L["Upper Den"] = "上層獸穴"
+L["Lower Den"] = "下層獸穴"
+L["Lower Mines"] = "下層礦坑"
+L["Great Hall"] = "議事廳"
 
 --斜線指令
 L["Hint"] = "如果插件因遊戲當機或樓層切換問題而未能儲存上次的地城樓層，請在「區域」下拉式選單中按住 Shift 鍵並點擊正確的地城樓層進行儲存。"
@@ -125,6 +133,7 @@ L["Opt3"] = "顯示地城標記下拉選單"
 L["Opt4"] = "顯示座標"
 L["Opt5"] = "隊伍成員標記大小"
 L["Opt6"] = "團隊成員標記大小"
+L["Continents Dropdown Entries"] = "大陸下拉選單項目"
 
 --下拉式選單
 L["Floor"] = "區域"
@@ -139,6 +148,8 @@ L["ObjectMarkers"] = "物件標記"
 L["ShowAll"] = "全部顯示"
 L["Dungeons"] = "地城"
 L["Raids"] = "團隊"
+L["Dungeon Entrances"] = "地城入口"
+L["Micro Dungeons"] = "微型地城"
 
 --標記
 L["Trash Mobs"] = "小怪"

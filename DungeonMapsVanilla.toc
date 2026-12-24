@@ -1,15 +1,15 @@
 ## Interface: 11200
 ## Title: DungeonMapsVanilla
 ## Author: Drakensangs
-## Version: 1.14
+## Version: 1.15
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## Notes: Adds dungeon and raid maps with helpful markers and Atlas support.
-## Notes-deDE: Fügt Dungeon- und Schlachtzugskarten mit nützlichen Markierungen und Atlas-Unterstützung hinzu.
-## Notes-esES: Añade mapas de mazmorras e incursiones con marcadores útiles y soporte para Atlas.
-## Notes-frFR: Ajoute des cartes de donjons et de raids avec des marqueurs utiles et le support d'Atlas.
-## Notes-koKR: 유용한 마커와 Atlas 지원이 포함된 던전 및 공격대 지도를 추가합니다.
-## Notes-zhCN: 添加带有实用标记和Atlas支持的副本与团队副本地图。
-## Notes-zhTW: 新增帶有實用標記與Atlas支援的地城及團隊副本地圖。
+## Notes-deDE: Fügt Karten für Mikrodungeons, Dungeoneingänge, Dungeons & Schlachtzüge mit hilfreichen Markierungen und Atlas-Unterstützung hinzu.
+## Notes-esES: Añade mapas de micromazmorras, entradas de mazmorras, mazmorras y bandas con marcadores útiles y compatibilidad con Atlas.
+## Notes-frFR: Ajoute des cartes de micro-donjons, d’entrées de donjons, de donjons et de raids avec des marqueurs utiles et la prise en charge d’Atlas.
+## Notes-koKR: 유용한 표시와 Atlas 지원이 포함된 소규모 던전, 던전 입구, 던전 및 공격대 지도를 추가합니다.
+## Notes-zhCN: 添加微型地下城、地下城入口、地下城和团队副本地图，附带实用标记并支持 Atlas。
+## Notes-zhTW: 新增微型地城、地城入口、地城與團隊副本地圖，附帶實用標記並支援 Atlas。
 ## SavedVariables: DMV_GlobalSettings
 ## SavedVariablesPerCharacter: DMV_Settings
 ## OptionalDeps: Magnify, pfUI, !Questie, ShaguTweaks

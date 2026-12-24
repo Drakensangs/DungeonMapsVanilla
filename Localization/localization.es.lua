@@ -100,6 +100,14 @@ L["Sapphiron's Lair"] = "Sala Vermis Gélida"
 
 L["Razorfen Downs Entrance"] = "Entrada de Zahúrda Rajacieno"
 L["Blackrock Caverns"] = "Cavernas Roca Negra"
+L["Eldreth Row"] = "Pasaje de Eldreth"
+
+L["Frostmane Hovel"] = "Cobertizo Peloescarcha"
+L["Gol'Bolar Quarry Mine"] = "Mina Gol'Bolar"
+L["Upper Den"] = "Cubil superior"
+L["Lower Den"] = "Cubil inferior"
+L["Lower Mines"] = "Minas inferiores"
+L["Great Hall"] = "Gran Sala"
 
 --Comandos de barra
 L["Hint"] = "Si el addon no consigue guardar el último piso de la mazmorra debido a un cierre inesperado o a un problema al cambiar de piso, haz Mayús + clic en el piso correcto de la mazmorra en el menú desplegable «Áreas» para guardarlo."
@@ -125,6 +133,7 @@ L["Opt3"] = "Mostrar menú desplegable de marcadores de mazmorra"
 L["Opt4"] = "Mostrar coordenadas"
 L["Opt5"] = "Tamaño de los puntos de miembros del grupo"
 L["Opt6"] = "Tamaño de los puntos de miembros de banda"
+L["Continents Dropdown Entries"] = "Entradas del menú desplegable de continentes"
 
 --Menús desplegables
 L["Floor"] = "Áreas"
@@ -139,6 +148,8 @@ L["ObjectMarkers"] = "Marcadores de objetos"
 L["ShowAll"] = "Mostrar todos"
 L["Dungeons"] = "Mazmorras"
 L["Raids"] = "Bandas"
+L["Dungeon Entrances"] = "Entradas de mazmorras"
+L["Micro Dungeons"] = "Micromazmorras"
 
 --Marcadores
 L["Trash Mobs"] = "Bichos varios"
