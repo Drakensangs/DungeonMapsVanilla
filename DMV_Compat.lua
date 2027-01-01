@@ -1038,6 +1038,7 @@ local function DMV_ApplyDucielPerfCompat()
 
 	local folder, floor = DMV_GetRealDungeon(), DMV_GetActualFloor()
 	local layer, used, pins = nil, 0, {}
+	local navButton
 	local bodies, pingFloors, faded = {}, {}, {}
 	local replaced = {}
 	local places = {}
@@ -1056,8 +1057,17 @@ local function DMV_ApplyDucielPerfCompat()
 		end
 	end
 
+	local function HideNavButton()
+		if not navButton then return end
+		navButton:Hide()
+		if WorldMapTooltip and WorldMapTooltip.GetOwner and WorldMapTooltip:GetOwner() == navButton then
+			WorldMapTooltip:Hide()
+		end
+	end
+
 	local function Hide()
 		if layer then layer:Hide() end
+		HideNavButton()
 		RestoreBlips()
 	end
 
@@ -1159,10 +1169,10 @@ local function DMV_ApplyDucielPerfCompat()
 
 	-- DucielNav: Ctrl-click sets the navigation marker, Ctrl-right-click removes it.
 	local navSpot, clickOwner, Update
-	local function NavClick(button)
+	local function NavClick(button, onPin)
 		local nav = DucielNav
 		if not (nav and nav.enabled and DP_SetNavPoint and DP_ClearNavPoint and IsControlKeyDown()
-			and MouseIsOver(DMV_ClickFrame) and nav.enabled() and not (nav.inReplay and nav.inReplay())) then
+			and (onPin or MouseIsOver(DMV_ClickFrame)) and nav.enabled() and not (nav.inReplay and nav.inReplay())) then
 			return false
 		end
 		if button == "RightButton" then
@@ -1219,19 +1229,62 @@ local function DMV_ApplyDucielPerfCompat()
 		end
 	end
 
+	local function MakeNavButton()
+		navButton = CreateFrame("Button", "DMV_DucielPerfNavButton", layer)
+		navButton:EnableMouse(true)
+		navButton:SetScript("OnMouseDown", function(self, button)
+			if NavClick(button or arg1, true) then return end
+			local click = DMV_ClickFrame and DMV_ClickFrame:GetScript("OnMouseDown")
+			if click then return click(DMV_ClickFrame, button or arg1) end
+		end)
+		navButton:SetScript("OnEnter", function(self)
+			if not (WorldMapTooltip and DucielNav and DucielNav.enabled and DucielNav.enabled() and DP_GetNavPoint) then return end
+			local map, _, _, _, title, distance = DP_GetNavPoint()
+			if not map then return end
+			WorldMapTooltip:SetOwner(self or this or navButton, "ANCHOR_RIGHT")
+			WorldMapTooltip:SetText(title or "Marker", 1, 0.86, 0.45)
+			local text = distance and (DucielNav.distanceText and DucielNav.distanceText(distance)
+				or (distance .. " yd")) or "On another map"
+			WorldMapTooltip:AddLine(text, 1, 1, 1)
+			WorldMapTooltip:AddLine("Ctrl-right-click to remove", 0.6, 0.6, 0.6)
+			WorldMapTooltip:Show()
+		end)
+		navButton:SetScript("OnLeave", function()
+			if WorldMapTooltip then WorldMapTooltip:Hide() end
+		end)
+		DMV_ShieldIgnore[navButton] = true
+	end
+
 	local function NavPin(worldMap, rect)
-		if not (DucielNav and DucielNav.enabled and DucielNav.enabled() and DP_GetNavPoint) then return end
+		if not (DucielNav and DucielNav.enabled and DucielNav.enabled() and DP_GetNavPoint) then
+			HideNavButton()
+			return
+		end
 		local map, x, y = DP_GetNavPoint()
-		if map ~= worldMap then return end
+		if map ~= worldMap then
+			HideNavButton()
+			return
+		end
 		local s = navSpot
 		if s and s.map == map and math.abs(s.x - x) < 1 and math.abs(s.y - y) < 1
-			and (s.folder ~= folder or s.floor ~= floor) then return end
-		local p = Put(x, y, 28, rect, "BOTTOM")
-		if p then
-			p:SetTexture("Interface\\DucielNav\\marker")
-			p:SetTexCoord(0, 1, 0, 1)
-			p:SetVertexColor(1, 1, 1, 1)
+			and (s.folder ~= folder or s.floor ~= floor) then
+			HideNavButton()
+			return
 		end
+		local p = Put(x, y, 28, rect, "BOTTOM")
+		if not p then
+			HideNavButton()
+			return
+		end
+		p:SetTexture("Interface\\DucielNav\\marker")
+		p:SetTexCoord(0, 1, 0, 1)
+		p:SetVertexColor(1, 1, 1, 1)
+		if not navButton then MakeNavButton() end
+		navButton:SetAllPoints(p)
+		navButton:SetFrameStrata(layer:GetFrameStrata())
+		local clickLevel = DMV_ClickFrame and DMV_ClickFrame:GetFrameLevel() or layer:GetFrameLevel()
+		navButton:SetFrameLevel(clickLevel + 1)
+		navButton:Show()
 	end
 
 	local aimOwner
