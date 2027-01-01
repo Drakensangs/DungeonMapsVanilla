@@ -20,6 +20,7 @@ DungeonMapsVanilla is an addon that adds functional dungeon, raid, entrance & mi
  - [**Atlas**](https://warperia.com/addon-vanilla/atlasloot-enhanced/) & [**AtlasLoot**](https://warperia.com/addon-vanilla/atlasloot-enhanced/) compatibility; clicking markers will open Atlas on the appropriate page
  - [**Magnify**](https://github.com/paokkerkir/Magnify) compatibility
  - [**pfUI**](https://github.com/brues-code/pfUI) compatibility; skins the dropdown menus and defers to pfUI when it comes to the world map size
+ - [**DucielPerf**](https://git.duciel.dev/duciel/DucielPerf) compatibility; its features to show dead members on the world map, raid marks on the world map, pings and navigation marker work on DMV maps
 
 I tried making the zone transitions as solid as possible for the most part, but if you encounter any situations where the floors fail to switch properly, please report where the failures occurred.
 
