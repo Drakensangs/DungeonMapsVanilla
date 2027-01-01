@@ -1032,6 +1032,365 @@ local function DMV_ApplyPingCompat()
 	end)
 end
 
+-- DucielPerf: raid marks, bodies, ghosts, world pings and the navigation marker on DMV maps.
+local function DMV_ApplyDucielPerfCompat()
+	if not DucielPerf_GetSetting then return end
+
+	local folder, floor = DMV_GetRealDungeon(), DMV_GetActualFloor()
+	local layer, used, pins = nil, 0, {}
+	local bodies, pingFloors, faded = {}, {}, {}
+	local replaced = {}
+	local places = {}
+	local elapsed, onOwnMap = 0, false
+	local DOTS = "Interface\\DucielPerf\\MinimapDots"
+	local MARKS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
+
+	local function On(key)
+		return (DucielPerf_GetSetting(key) or 0) ~= 0
+	end
+
+	local function RestoreBlips()
+		for texture, alpha in pairs(faded) do
+			texture:SetAlpha(alpha)
+			faded[texture] = nil
+		end
+	end
+
+	local function Hide()
+		if layer then layer:Hide() end
+		RestoreBlips()
+	end
+
+	local function Visible(unitFloor, mapID, mapKind)
+		local key = mapKind == "entrance" and ("E" .. mapID) or mapID
+		if DMV_FS and DMV_FS.FloorVisibleOn then
+			return DMV_FS.FloorVisibleOn(key, unitFloor, floor)
+		end
+		return unitFloor == floor
+	end
+
+	local function Put(x, y, size, rect, anchor)
+		if type(x) ~= "number" or type(y) ~= "number" then return nil end
+		local width, height = rect.locLeft - rect.locRight, rect.locTop - rect.locBottom
+		if width == 0 or height == 0 then return nil end
+		local px, py = (rect.locLeft - y) / width, (rect.locTop - x) / height
+		if not (px >= 0 and px <= 1 and py >= 0 and py <= 1) then return nil end
+		used = used + 1
+		local p = pins[used]
+		if not p then
+			p = layer:CreateTexture(nil, "OVERLAY")
+			pins[used] = p
+		end
+		local canvas = DMV_Container:GetParent()
+		local zoom = canvas:GetScale() or 1
+		if zoom <= 0 then zoom = 1 end
+		p:SetWidth(size / zoom)
+		p:SetHeight(size / zoom)
+		p:ClearAllPoints()
+		p:SetPoint(anchor or "CENTER", DMV_Container, "TOPLEFT", px * canvas:GetWidth(), -py * canvas:GetHeight())
+		p:Show()
+		return p
+	end
+
+	local function Member(unit, x, y, column, rect)
+		local p = Put(x, y, 14, rect)
+		if not p then return end
+		p:SetTexture(DOTS)
+		p:SetTexCoord(column / 4, (column + 1) / 4, 0, 0.5)
+		local _, class = UnitClass(unit)
+		local c = class and RAID_CLASS_COLORS[class]
+		local r, g, b = 0.7, 0.7, 0.7
+		if c then r, g, b = c.r, c.g, c.b end
+		if column == 3 then r, g, b = (1 + r) / 2, (1 + g) / 2, (1 + b) / 2 end
+		p:SetVertexColor(r, g, b, column == 3 and 0.88 or 1)
+		replaced[unit] = true
+	end
+
+	local function FadeBlips()
+		RestoreBlips()
+		if not onOwnMap or not On("worldmap_dead") or not DP_GetBody then return end
+		for _, blip in ipairs(DMV_PartyBlips or {}) do
+			if blip.unit and blip.tex and blip:IsShown() then
+				if replaced[blip.unit] then
+					faded[blip.tex] = blip.tex:GetAlpha()
+					blip.tex:SetAlpha(0)
+				end
+			end
+		end
+	end
+
+	-- The map on show: the one you are in, or a dungeon you are browsing.
+	local function ShownMap()
+		local id, kind = DMV_GetRealMapID()
+		if id and folder == DMV_GetRealDungeon() then return id, kind, true end
+		if not folder then return nil end
+		for mapID, entry in pairs(DMV_DungeonByMapID or {}) do
+			if entry[1] == folder then return mapID, "instance" end
+		end
+		for mapID, entry in pairs(DMV_EntranceByMapID or {}) do
+			if entry[1] == folder then return mapID, "entrance" end
+		end
+	end
+
+	local function WorldMapOf(mapID, mapKind)
+		local entrance = mapKind == "entrance" and DMV_DungeonEntrances[mapID]
+		return entrance and entrance.worldMapID or mapID
+	end
+
+	local function FloorRect(mapID, mapKind)
+		local rects = DMV_GetMapRects(mapID, mapKind)
+		local rect = rects and rects[floor]
+		if rect and rect.locLeft and rect.locRight and rect.locTop and rect.locBottom
+			and rect.locLeft ~= rect.locRight and rect.locTop ~= rect.locBottom then return rect end
+	end
+
+	-- The place under the mouse on the DMV map, in world coordinates.
+	local function CursorSpot(rect)
+		local canvas = DMV_Container:GetParent()
+		local scale = DMV_Container:GetEffectiveScale()
+		local left, top = DMV_Container:GetLeft(), DMV_Container:GetTop()
+		local width, height = canvas:GetWidth(), canvas:GetHeight()
+		if not left or not top or scale <= 0 or width <= 0 or height <= 0 then return nil end
+		local cx, cy = GetCursorPosition()
+		local px, py = (cx / scale - left) / width, (top - cy / scale) / height
+		if px < 0 or px > 1 or py < 0 or py > 1 then return nil end
+		return rect.locTop + (rect.locBottom - rect.locTop) * py, rect.locLeft + (rect.locRight - rect.locLeft) * px
+	end
+
+	-- DucielNav: Ctrl-click sets the navigation marker, Ctrl-right-click removes it.
+	local navSpot, clickOwner, Update
+	local function NavClick(button)
+		local nav = DucielNav
+		if not (nav and nav.enabled and DP_SetNavPoint and DP_ClearNavPoint and IsControlKeyDown()
+			and MouseIsOver(DMV_ClickFrame) and nav.enabled() and not (nav.inReplay and nav.inReplay())) then
+			return false
+		end
+		if button == "RightButton" then
+			if DP_ClearNavPoint() == nil then return false end
+			Update()
+			return true
+		end
+		if button ~= "LeftButton" then return false end
+		local mapID, mapKind = ShownMap()
+		local rect = mapID and FloorRect(mapID, mapKind)
+		local x, y
+		if rect then x, y = CursorSpot(rect) end
+		if not x then
+			UIErrorsFrame:AddMessage("This map has no position information here", 1, 0.3, 0.3, 1, 2)
+			return true
+		end
+		local map = WorldMapOf(mapID, mapKind)
+		if not DP_SetNavPoint(map, x, y) then return true end
+		navSpot = { map = map, x = x, y = y, folder = folder, floor = floor }
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		if DP_MapInfo and DP_MapInfo() ~= map and nav.print then
+			nav.print("that place is on another map: the marker shows once you are there.")
+		end
+		Update()
+		return true
+	end
+
+	local function TakeNavClick(f)
+		local original = f:GetScript("OnMouseDown")
+		f:SetScript("OnMouseDown", function(self, button)
+			if NavClick(button or arg1) then return end
+			if original then return original(self, button) end
+		end)
+	end
+
+	-- The map itself, the player arrow and the member dots take the click.
+	local navDots = {}
+	local function InstallNavClick()
+		local f = DMV_ClickFrame
+		if f and clickOwner ~= f then
+			clickOwner = f
+			TakeNavClick(f)
+		end
+		local arrow = DMV_PlayerArrow
+		if arrow and not navDots[arrow] then
+			navDots[arrow] = true
+			TakeNavClick(arrow)
+		end
+		for _, blip in ipairs(DMV_PartyBlips or {}) do
+			if not navDots[blip] then
+				navDots[blip] = true
+				TakeNavClick(blip)
+			end
+		end
+	end
+
+	local function NavPin(worldMap, rect)
+		if not (DucielNav and DucielNav.enabled and DucielNav.enabled() and DP_GetNavPoint) then return end
+		local map, x, y = DP_GetNavPoint()
+		if map ~= worldMap then return end
+		local s = navSpot
+		if s and s.map == map and math.abs(s.x - x) < 1 and math.abs(s.y - y) < 1
+			and (s.folder ~= folder or s.floor ~= floor) then return end
+		local p = Put(x, y, 28, rect, "BOTTOM")
+		if p then
+			p:SetTexture("Interface\\DucielNav\\marker")
+			p:SetTexCoord(0, 1, 0, 1)
+			p:SetVertexColor(1, 1, 1, 1)
+		end
+	end
+
+	local aimOwner
+	local function InstallPingAim()
+		local dp = DucielPing
+		if not dp or not dp.aim or aimOwner == dp then return end
+		aimOwner = dp
+		local originalAim = dp.aim
+		dp.aim = function()
+			if not (WorldMapFrame:IsVisible() and DMV_ClickFrame and DMV_ClickFrame:IsShown()
+				and DMV_Container and MouseIsOver(DMV_ClickFrame)) then return originalAim() end
+			if not dp.enabled() then return dp.refuse("Pings are off (/dping on)") end
+			local mapID, mapKind = DMV_GetRealMapID()
+			if not mapID or folder ~= DMV_GetRealDungeon() or floor ~= DMV_GetActualFloor() then
+				return dp.refuse("Open your current dungeon floor to ping it")
+			end
+			local rect = FloorRect(mapID, mapKind)
+			if not rect then
+				return dp.refuse("This map has no position information")
+			end
+			local entrance = mapKind == "entrance" and DMV_DungeonEntrances[mapID]
+			local map = entrance and entrance.worldMapID or mapID
+			local here, bg = DP_MapInfo()
+			if bg then return dp.refuse("No pings in a battleground") end
+			if here ~= map then return dp.refuse("That place is on another map") end
+			local x, y = CursorSpot(rect)
+			if not x then return nil end
+			local z = DP_GroundHeight and DP_GroundHeight(x, y)
+			if not z then return dp.refuse("The ground at that point is not known") end
+			local p = { map = map, x = x, y = y, z = z, simple = dp.LOOK }
+			local distance = dp.distance(p)
+			if not distance or distance > dp.RANGE then return dp.refuse("Too far away") end
+			return p
+		end
+	end
+
+	Update = function()
+		InstallPingAim()
+		InstallNavClick()
+		local mapID, mapKind, here = ShownMap()
+		onOwnMap = here and true or false
+		if not (WorldMapFrame:IsVisible() and DMV_ClickFrame and DMV_ClickFrame:IsShown()
+			and DMV_Container and mapID) then Hide(); return end
+		local rect = FloorRect(mapID, mapKind)
+		if not rect then Hide(); return end
+		local worldMap = WorldMapOf(mapID, mapKind)
+		local actual = DMV_GetActualFloor()
+		local syncKey = mapKind == "entrance" and ("E" .. mapID) or mapID
+		if not layer then
+			layer = CreateFrame("Frame", "DMV_DucielPerfOverlay", DMV_Container)
+			layer:SetAllPoints(DMV_Container)
+			layer:EnableMouse(false)
+			DMV_ShieldIgnore[layer] = true
+		end
+		layer:SetFrameStrata(DMV_Container:GetFrameStrata())
+		layer:SetFrameLevel(DMV_Container:GetFrameLevel() + 16)
+		layer:Show()
+		used = 0
+		replaced = {}
+
+		local nextBodies = {}
+		if here and DP_GetBody then
+			local kind, count = "raid", GetNumRaidMembers()
+			if count == 0 then kind, count = "party", GetNumPartyMembers() end
+			for i = 1, count do
+				local unit = kind .. i
+				if not UnitIsUnit(unit, "player") then
+					local m, x, y, z, released, guid = DP_GetBody(unit)
+					if released == nil and UnitIsGhost(unit) then released = true end
+					local name = UnitName(unit)
+					if released and On("worldmap_dead") then
+						local gx, gy, gz, gm = DMV_UnitPosition(unit)
+						local show = not DMV_FS_ShouldShowUnit or DMV_FS_ShouldShowUnit(name, syncKey, floor, actual, false, gm)
+						if gm == worldMap and show then Member(unit, gx, gy, 3, rect) end
+					end
+					if m == worldMap then
+						local key = guid or name or unit
+						local old = bodies[key]
+						local bodyFloor = old and old.map == m and old.floor
+						if not bodyFloor then
+							bodyFloor = not released and DMV_FS_GetSyncedFloor and DMV_FS_GetSyncedFloor(name, syncKey) or actual
+						end
+						nextBodies[key] = { map = m, floor = bodyFloor }
+						if On("worldmap_dead") and Visible(bodyFloor, mapID, mapKind) then Member(unit, x, y, 2, rect) end
+					end
+				end
+			end
+		end
+		if here then bodies = nextBodies end
+
+		if here and On("worldmap_marks") and DucielPerf_Marks and Visible(actual, mapID, mapKind)
+			and DucielPerf_Marks(places) == worldMap then
+			for i = 1, 8 do
+				local p = Put(places[i], places[i + 8], 16, rect)
+				if p then
+					local c, row = i - 1, math.floor((i - 1) / 4)
+					p:SetTexture(MARKS)
+					p:SetTexCoord((c - row * 4) / 4, (c - row * 4 + 1) / 4, row / 4, (row + 1) / 4)
+					p:SetVertexColor(1, 1, 1, 1)
+				end
+			end
+		end
+
+		local nextPings = {}
+		local dp = DucielPing
+		if here and dp and dp.shown and dp.TYPES then
+			for _, ping in ipairs(dp.shown) do
+				local style = dp.TYPES[ping.kind]
+				if style and ping.map == worldMap and ping.ends and GetTime() < ping.ends then
+					local pingFloor = pingFloors[ping] or actual
+					nextPings[ping] = pingFloor
+					if On("pings") and Visible(pingFloor, mapID, mapKind) then
+						local x, y = ping.x, ping.y
+						if ping.guid and DP_UnitWorldPosition then
+							local ux, uy = DP_UnitWorldPosition(ping.guid)
+							if ux and uy then x, y = ux, uy end
+						end
+						local p = Put(x, y, 20 * ((dp.db and dp.db.size) or 1), rect)
+						if p then
+							p:SetTexture("Interface\\DucielPing\\" .. style.key)
+							p:SetTexCoord(0, 1, 0, 1)
+							p:SetVertexColor(1, 1, 1, 1)
+						end
+					end
+				end
+			end
+		end
+		if here then pingFloors = nextPings end
+		NavPin(worldMap, rect)
+		for i = used + 1, table.getn(pins) do pins[i]:Hide() end
+		FadeBlips()
+	end
+
+	hooksecurefunc("DMV_SetTextures", function(newFolder, newFloor)
+		folder, floor = newFolder, newFloor
+		Update()
+	end)
+	hooksecurefunc("DMV_ShowFrames", Update)
+	hooksecurefunc("DMV_HideFrames", Hide)
+	hooksecurefunc("DMV_UpdatePartyBlips", function()
+		if layer and layer:IsVisible() then FadeBlips() else RestoreBlips() end
+	end)
+	local ticker = CreateFrame("Frame", nil, WorldMapFrame)
+	DMV_ShieldIgnore[ticker] = true
+	ticker:SetScript("OnUpdate", function(self, dt)
+		elapsed = elapsed + (dt or arg1 or 0)
+		if elapsed < 0.1 and (dt or arg1 or 0) > 0 then return end
+		elapsed = 0
+		Update()
+	end)
+	ticker:RegisterEvent("PLAYER_ENTERING_WORLD")
+	ticker:RegisterEvent("PLAYER_LEAVING_WORLD")
+	ticker:SetScript("OnEvent", function()
+		bodies, pingFloors = {}, {}
+		Hide()
+	end)
+	Update()
+end
+
 -- Map shield
 -- While a dungeon map is shown, everything other addons put on the world map
 -- (pins, route lines, dropdowns, buttons) is made invisible and click-through,
@@ -1207,5 +1566,6 @@ compatFrame:SetScript("OnEvent", function()
 	DMV_ApplyShaguCoordCompat()
 	DMV_ApplypfQuestCompat()
 	DMV_ApplyTopBarBlocker()
+	DMV_ApplyDucielPerfCompat()
 	DMV_ApplyMapShield()
 end)
